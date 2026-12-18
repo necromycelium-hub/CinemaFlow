@@ -4,10 +4,10 @@ import { amodb, CinemaDataError, officialBookingUrl, type MovieAtCinema } from "
 export async function GET(request: NextRequest) {
   const cinemaId = request.nextUrl.searchParams.get("cinemaId");
   const date = request.nextUrl.searchParams.get("date");
-  if (!cinemaId || !/^\\d+$/.test(cinemaId)) {
+  if (!cinemaId || !/^\d+$/.test(cinemaId)) {
     return NextResponse.json({ error: "A valid cinemaId is required." }, { status: 400 });
   }
-  if (date && !/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) {
+  if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     return NextResponse.json({ error: "date must use YYYY-MM-DD." }, { status: 400 });
   }
   try {
