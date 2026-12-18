@@ -6,7 +6,7 @@ export function GET(request: NextRequest) {
   const movieId = request.nextUrl.searchParams.get("movieId");
   const date = request.nextUrl.searchParams.get("date");
 
-  if (!cinemaId || !date || !/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) {
+  if (!cinemaId || !date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     return NextResponse.json({ error: "cinemaId and date (YYYY-MM-DD) are required." }, { status: 400 });
   }
 
