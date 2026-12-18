@@ -97,9 +97,9 @@ export default function Home() {
             <div className="screen">PANTALLA</div>
             <div className="seat-map">{seatRows.map((row,i)=><div className="seat-row" key={row}><span className="row-label">{row}</span>{Array.from({length:8},(_,j)=>{const seat=`${row}${j+1}`;const taken=unavailable.includes(seat);return <button key={seat} disabled={taken} aria-label={`Asiento ${seat}${taken?" ocupado":""}`} className={`seat ${seats.includes(seat)?"chosen":""}`} onClick={()=>toggleSeat(seat)}>{seats.includes(seat)?<Check size={12}/>:j+1}</button>;})}</div>)}</div>
             <div className="seat-legend"><span><i className="legend-dot"/> Disponible</span><span><i className="legend-dot taken"/> No disponible</span><span><i className="legend-dot pick"/> Tu selección</span></div>
-            <div className="notice">Vista de demostración: los asientos y horarios son ilustrativos. No están conectados al inventario real del cine ni garantizan disponibilidad.</div>
+            <div className="notice">Los horarios y asientos mostrados aquí son ilustrativos. Al continuar, saldrás de CinemaFlow y completarás la compra directamente en Caribbean Cinemas.</div>
           </div>
-          <div className="booking-foot"><div><small>{seats.length} asiento(s) seleccionado(s) · RD$350 c/u</small><strong>RD${money}</strong></div><button className="primary-btn" onClick={()=>alert("Esta es una demostración. La reserva y el pago se habilitarán cuando exista una integración oficial autorizada.")} disabled={seats.length===0} style={{opacity:seats.length===0?.45:1,cursor:seats.length===0?"not-allowed":"pointer"}}>Continuar <ArrowRight size={14}/></button></div>
+          <div className="booking-foot"><div><small>{seats.length} asiento(s) seleccionado(s) · RD$350 c/u</small><strong>RD${money}</strong></div><button className="primary-btn" onClick={()=>window.location.assign("https://caribbeanpay.com/")} disabled={seats.length===0} style={{opacity:seats.length===0?.45:1,cursor:seats.length===0?"not-allowed":"pointer"}}>Comprar en Caribbean <ArrowRight size={14}/></button></div>
         </section>
       </div>}
     </main>
