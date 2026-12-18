@@ -1,2 +1,4 @@
 User-agent: *
 Allow: /
+Disallow: /api/
+Sitemap: https://cinemaflow-senlie.vercel.app/sitemap.xml
