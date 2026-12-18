@@ -59,3 +59,19 @@ export interface CinemaProvider {
     seatIds: string[];
   }): Promise<BookingHandoff>;
 }
+
+
+/**
+ * Guardrail helper for UI copy and server responses: only a provider-confirmed
+ * status may be described as a booking. A seat selection is never a booking.
+ */
+export type BookingStatus =
+  | { state: "selection"; message: "No reservation has been made." }
+  | { state: "handoff"; checkoutUrl: string; provider: string }
+  | { state: "confirmed"; confirmationCode: string; provider: string };
+
+export function isConfirmedBooking(
+  status: BookingStatus,
+): status is Extract<BookingStatus, { state: "confirmed" }> {
+  return status.state === "confirmed" && status.confirmationCode.trim().length > 0;
+}
