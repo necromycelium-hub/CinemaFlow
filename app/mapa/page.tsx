@@ -7,7 +7,8 @@ import { ArrowLeft, Check, ExternalLink, Minus, Plus, RefreshCw } from "lucide-r
 
 type Seat = { id:string; label:string; status:"available"|"unavailable"|"reserved"|"broken"|"house"|"aisle"; kind?:string; distanceMeters?:number|null };
 type SeatMapData = { rows:{label:string;distanceRow?:number|null;seats:Seat[]}[]; screenLabel?:string; updatedAt:string; source:string; totalSeats?:number; availableSeats?:number; chartName?:string };
-type Context = { bookingUrl:string; movie?:string; cinema?:string; time?:string };\ntype TicketOption = { id:string; name:string };
+type Context = { bookingUrl:string; movie?:string; cinema?:string; time?:string };
+type TicketOption = { id:string; name:string };
 
 export default function SeatMapPage(){
   const router=useRouter();
@@ -19,7 +20,11 @@ export default function SeatMapPage(){
   const [error,setError]=useState("");
   const [refreshing,setRefreshing]=useState(false);
   const [refreshNotice,setRefreshNotice]=useState("");
-  const [handoffLoading,setHandoffLoading]=useState(false);\n  const [ticketChoices,setTicketChoices]=useState<Record<string,string>>({});\n  const [ticketOptions,setTicketOptions]=useState<TicketOption[]>([]);\n  const [pendingSeat,setPendingSeat]=useState<Seat|null>(null);\n  const [optionsLoading,setOptionsLoading]=useState(false);
+  const [handoffLoading,setHandoffLoading]=useState(false);
+  const [ticketChoices,setTicketChoices]=useState<Record<string,string>>({});
+  const [ticketOptions,setTicketOptions]=useState<TicketOption[]>([]);
+  const [pendingSeat,setPendingSeat]=useState<Seat|null>(null);
+  const [optionsLoading,setOptionsLoading]=useState(false);
 
   useEffect(()=>{
     try {
@@ -28,7 +33,9 @@ export default function SeatMapPage(){
       if(raw) setMap(JSON.parse(raw));
       if(ctx) setContext(JSON.parse(ctx));
       const picks=sessionStorage.getItem("cinemaflow:selected");
-      if(picks) setSelected(JSON.parse(picks));\n      const choices=sessionStorage.getItem("cinemaflow:ticket-choices");\n      if(choices) setTicketChoices(JSON.parse(choices));
+      if(picks) setSelected(JSON.parse(picks));
+      const choices=sessionStorage.getItem("cinemaflow:ticket-choices");
+      if(choices) setTicketChoices(JSON.parse(choices));
     } catch { setError("No pudimos recuperar este mapa. Vuelve a seleccionar la función."); }
   },[]);
 
@@ -168,7 +175,8 @@ export default function SeatMapPage(){
         <p className="map-distance-note">La fuente oficial publica la distribución y el orden de las filas, pero no las dimensiones físicas de la sala ni la distancia en metros entre pantalla y asientos. Por eso no mostramos metros inventados. Si conseguimos un plano acotado o medidas verificables, podremos calibrar la distancia real.</p>
       </section>
 
-      {pendingSeat&&<div className="map-ticket-overlay" role="dialog" aria-modal="true" aria-label="Seleccionar tipo de entrada"><div className="map-ticket-dialog"><button className="map-ticket-close" onClick={()=>setPendingSeat(null)} aria-label="Cerrar">×</button><span className="map-kicker">ASIENTO {pendingSeat.label}</span><h2>Elige tu entrada</h2><p>Selecciona el tipo de boleto para este asiento.</p><div className="map-ticket-options">{ticketOptions.map(option=><button key={option.id} className="map-ticket-option" onClick={()=>addPendingTicket(option.id)}><span>{option.name}</span><strong>Añadir <Check size={15}/></strong></button>)}</div></div></div>}\n      <section className="map-bottom">
+      {pendingSeat&&<div className="map-ticket-overlay" role="dialog" aria-modal="true" aria-label="Seleccionar tipo de entrada"><div className="map-ticket-dialog"><button className="map-ticket-close" onClick={()=>setPendingSeat(null)} aria-label="Cerrar">×</button><span className="map-kicker">ASIENTO {pendingSeat.label}</span><h2>Elige tu entrada</h2><p>Selecciona el tipo de boleto para este asiento.</p><div className="map-ticket-options">{ticketOptions.map(option=><button key={option.id} className="map-ticket-option" onClick={()=>addPendingTicket(option.id)}><span>{option.name}</span><strong>Añadir <Check size={15}/></strong></button>)}</div></div></div>}
+      <section className="map-bottom">
         <div className="map-picked"><div className="map-check"><Check size={16}/></div><div><strong>{selected.length?selected.length+" asiento(s) seleccionado(s)":"Selecciona tus asientos"}</strong><span>{selected.length?selectedDetails.map(seat=>seat.label).filter(Boolean).join(" · ")||"Asientos seleccionados":"Los asientos se confirman en la plataforma oficial."}</span></div></div>
         <button className="map-continue" onClick={continueToCaribbean} disabled={!selected.length||handoffLoading}>{handoffLoading?<><RefreshCw size={15} className="spin"/> Verificando…</>:<>Continuar con {selected.length||""} asiento(s) <ExternalLink size={15}/></>}</button>
       </section>
