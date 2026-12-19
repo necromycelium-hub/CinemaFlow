@@ -372,18 +372,23 @@ export async function POST(request: NextRequest) {
       throw new Error("Caribbean no confirmó exactamente los asientos y tipos de entrada solicitados. No continúes con un checkout incompleto.");
     }
 
-    // Caribbean's observed guest checkout continues through /checkout/items/
-    // using the ticketId query parameter; payment remains on the provider.
-    const checkoutUrl = new URL(`/${showing.cinema.id}/checkout/items/`, "https://rd.caribbeancinemas.com");
+    // Return to Caribbean's official seat/ticket step first. The browser must
+    // render the selected boletas before the optional concessions step.
+    // The /checkout/items/ URL is exposed separately and is never opened automatically.
+    const checkoutUrl = new URL(`/${showing.cinema.id}/checkout/seats/${showing.showingId}/`, "https://rd.caribbeancinemas.com");
     checkoutUrl.searchParams.set("ticketId", createdTickets[0].id);
+    const snacksUrl = new URL(`/${showing.cinema.id}/checkout/items/`, "https://rd.caribbeancinemas.com");
+    snacksUrl.searchParams.set("ticketId", createdTickets[0].id);
     return NextResponse.json({
       status: "created",
       orderId: String(order.id),
       ticketId: createdTickets[0].id,
       tickets: createdTickets,
       checkoutUrl: checkoutUrl.toString(),
+      ticketReviewUrl: checkoutUrl.toString(),
+      snacksUrl: snacksUrl.toString(),
       paymentUrl: null,
-      message: "Caribbean confirmó los tickets y sus asientos. Continúa en su checkout oficial para revisar los artículos y pagar.",
+      message: "Caribbean confirmó los tickets. Abriendo primero el paso oficial de asientos/boletas; los snacks quedan como paso posterior y opcional.",
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return NextResponse.json({
