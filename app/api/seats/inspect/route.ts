@@ -123,8 +123,8 @@ export async function GET(request: NextRequest) {
         return url.protocol === "https:" && (url.hostname === "caribbeancinemas.com" || url.hostname.endsWith(".caribbeancinemas.com")) ? url.toString() : null;
       } catch { return null; }
     };
-    const moduleAssets = pages.flatMap(page => [...page.html.matchAll(/<link\\b([^>]*rel=["']modulepreload["'][^>]*)>/gi)].map(match => {
-      const href = match[1].match(/\\bhref=["']([^"']+)["']/i)?.[1];
+    const moduleAssets = pages.flatMap(page => [...page.html.matchAll(/<link\b([^>]*rel=["']modulepreload["'][^>]*)>/gi)].map(match => {
+      const href = match[1].match(/\bhref=["']([^"']+)["']/i)?.[1];
       if (!href) return null;
       const url = sameOriginUrl(href, page.url);
       return url && url.protocol === "https:" ? url.toString() : null;
@@ -177,7 +177,7 @@ export async function GET(request: NextRequest) {
         const operationTerms = /seatChartForShowing|selectSeat|selectedSeats|addSeat|removeSeat|createOrder|updateOrder|reserveSeat|checkout|showingId/gi;
         const operationFindings = unique([...source.matchAll(operationTerms)].map(match => {
           const start = Math.max(0, (match.index ?? 0) - 260);
-          return source.slice(start, Math.min(source.length, (match.index ?? 0) + 520)).replace(/\\s+/g, " ").slice(0, 780);
+          return source.slice(start, Math.min(source.length, (match.index ?? 0) + 520)).replace(/\s+/g, " ").slice(0, 780);
         })).slice(0, 24);
         const endpoints = unique([...source.matchAll(/["'`]((?:https?:)?\/\/[^"'\`\s]+|\/?[A-Za-z0-9_./?=&-]*(?:api|ajax|seat|showing|ticket|reservation|availability|graphql)[A-Za-z0-9_./?=&-]*)["'`]/gi)]
           .map(match => sameOriginUrl(match[1], showing.finalUrl)?.pathname ?? null)
