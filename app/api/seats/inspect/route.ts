@@ -76,6 +76,7 @@ export async function GET(request: NextRequest) {
     const cookieHeader = listing.cookies;
 
     const isShowing = sourceUrl.pathname.includes("/checkout/showing/");
+    const isSeatPage = sourceUrl.pathname.includes("/checkout/seats/");
     const showing = isShowing
       ? await fetchPage(sourceUrl, listing.finalUrl.toString(), cookieHeader)
       : listing;
@@ -86,8 +87,11 @@ export async function GET(request: NextRequest) {
     const seatCandidate = seatCandidateUrl
       ? await fetchPage(seatCandidateUrl, listing.finalUrl.toString(), cookieHeader)
       : null;
+    const directSeatPage = isSeatPage
+      ? await fetchPage(sourceUrl, listing.finalUrl.toString(), cookieHeader)
+      : null;
 
-    if (listing.finalUrl.hostname !== "rd.caribbeancinemas.com" || showing.finalUrl.hostname !== "rd.caribbeancinemas.com" || (seatCandidate && seatCandidate.finalUrl.hostname !== "rd.caribbeancinemas.com")) {
+    if (listing.finalUrl.hostname !== "rd.caribbeancinemas.com" || showing.finalUrl.hostname !== "rd.caribbeancinemas.com" || (seatCandidate && seatCandidate.finalUrl.hostname !== "rd.caribbeancinemas.com") || (directSeatPage && directSeatPage.finalUrl.hostname !== "rd.caribbeancinemas.com")) {
       return NextResponse.json({ error: "The source redirected outside the Dominican Republic site." }, { status: 502 });
     }
 
@@ -97,6 +101,7 @@ export async function GET(request: NextRequest) {
       { label: "listing", url: listing.finalUrl, html: listing.html },
       ...(isShowing ? [{ label: "showing", url: showing.finalUrl, html: showing.html }] : []),
       ...(seatCandidate ? [{ label: "seat-candidate", url: seatCandidate.finalUrl, html: seatCandidate.html }] : []),
+      ...(directSeatPage ? [{ label: "seat-page", url: directSeatPage.finalUrl, html: directSeatPage.html }] : []),
     ];
     const scriptEntries = pages.flatMap(page => {
       const tags = [...page.html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
@@ -109,7 +114,7 @@ export async function GET(request: NextRequest) {
     });
 
     const scriptUrls = unique(scriptEntries
-      .map(entry => entry.src ? sameOriginUrl(entry.src, entry.page === "listing" ? listing.finalUrl : entry.page === "seat-candidate" && seatCandidate ? seatCandidate.finalUrl : showing.finalUrl)?.toString() : null)
+      .map(entry => entry.src ? sameOriginUrl(entry.src, entry.page === "listing" ? listing.finalUrl : entry.page === "seat-candidate" && seatCandidate ? seatCandidate.finalUrl : entry.page === "seat-page" && directSeatPage ? directSeatPage.finalUrl : showing.finalUrl)?.toString() : null)
       .filter((value): value is string => Boolean(value))).slice(0, 20);
 
     const formActions = unique(pages.flatMap(page =>
@@ -162,6 +167,7 @@ export async function GET(request: NextRequest) {
       showing: isShowing ? pageSummary("showing", sourceUrl, showing) : null,
       showingRedirectedToHomepage: isShowing && showing.finalUrl.pathname === "/",
       seatCandidate: seatCandidateUrl && seatCandidate ? pageSummary("seat-candidate", seatCandidateUrl, seatCandidate) : null,
+      directSeatPage: directSeatPage ? pageSummary("seat-page", sourceUrl, directSeatPage) : null,
       sessionCookieEstablished: Boolean(cookieHeader),
       scriptTagCount: scriptEntries.length,
       scriptsInspected: assetResults.length,
