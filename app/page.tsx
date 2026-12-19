@@ -50,7 +50,20 @@ export default function Home() {
   const [seatMapLoading, setSeatMapLoading] = useState(false);
   const [seatMapError, setSeatMapError] = useState("");
   const [chosenSeats, setChosenSeats] = useState<string[]>([]);
-  const [favorites, setFavorites] = useState<string[]>([]);\n  const [showFavorites, setShowFavorites] = useState(false);\n\n  useEffect(() => {\n    try { setFavorites(JSON.parse(localStorage.getItem("cinemaflow:favorites") || "[]")); } catch { setFavorites([]); }\n  }, []);\n\n  const toggleFavorite = (movieId: string) => {\n    setFavorites(current => {\n      const next = current.includes(movieId) ? current.filter(id => id !== movieId) : [...current, movieId];\n      localStorage.setItem("cinemaflow:favorites", JSON.stringify(next));\n      return next;\n    });\n  };
+  const [favorites, setFavorites] = useState<string[]>([]);
+  const [showFavorites, setShowFavorites] = useState(false);
+
+  useEffect(() => {
+    try { setFavorites(JSON.parse(localStorage.getItem("cinemaflow:favorites") || "[]")); } catch { setFavorites([]); }
+  }, []);
+
+  const toggleFavorite = (movieId: string) => {
+    setFavorites(current => {
+      const next = current.includes(movieId) ? current.filter(id => id !== movieId) : [...current, movieId];
+      localStorage.setItem("cinemaflow:favorites", JSON.stringify(next));
+      return next;
+    });
+  };
 
   const loadSeatMap = async (bookingUrl: string) => {
     setSeatMapUrl(bookingUrl);
