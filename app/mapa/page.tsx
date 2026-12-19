@@ -7,7 +7,7 @@ import { ArrowLeft, Check, ExternalLink, Minus, Plus, RefreshCw } from "lucide-r
 
 type Seat = { id:string; label:string; status:"available"|"unavailable"|"reserved"|"broken"|"house"|"aisle"; kind?:string; distanceMeters?:number|null };
 type SeatMapData = { rows:{label:string;distanceRow?:number|null;seats:Seat[]}[]; screenLabel?:string; updatedAt:string; source:string; totalSeats?:number; availableSeats?:number; chartName?:string };
-type Context = { bookingUrl:string; movie?:string; cinema?:string; time?:string };
+type Context = { bookingUrl:string; movie?:string; cinema?:string; time?:string };\ntype TicketOption = { id:string; name:string };
 
 export default function SeatMapPage(){
   const router=useRouter();
@@ -19,7 +19,7 @@ export default function SeatMapPage(){
   const [error,setError]=useState("");
   const [refreshing,setRefreshing]=useState(false);
   const [refreshNotice,setRefreshNotice]=useState("");
-  const [handoffLoading,setHandoffLoading]=useState(false);
+  const [handoffLoading,setHandoffLoading]=useState(false);\n  const [ticketChoices,setTicketChoices]=useState<Record<string,string>>({});\n  const [ticketOptions,setTicketOptions]=useState<TicketOption[]>([]);\n  const [pendingSeat,setPendingSeat]=useState<Seat|null>(null);\n  const [optionsLoading,setOptionsLoading]=useState(false);
 
   useEffect(()=>{
     try {
@@ -28,7 +28,7 @@ export default function SeatMapPage(){
       if(raw) setMap(JSON.parse(raw));
       if(ctx) setContext(JSON.parse(ctx));
       const picks=sessionStorage.getItem("cinemaflow:selected");
-      if(picks) setSelected(JSON.parse(picks));
+      if(picks) setSelected(JSON.parse(picks));\n      const choices=sessionStorage.getItem("cinemaflow:ticket-choices");\n      if(choices) setTicketChoices(JSON.parse(choices));
     } catch { setError("No pudimos recuperar este mapa. Vuelve a seleccionar la función."); }
   },[]);
 
@@ -50,13 +50,32 @@ export default function SeatMapPage(){
     return map.rows.filter(row=>row.distanceRow!==null&&row.distanceRow!==undefined&&row.distanceRow>=lower&&row.distanceRow<=upper);
   },[map,section,physicalRowCount]);
 
-  const toggle=(seat:Seat)=>{
-    if(seat.status!=="available") return;
-    setSelected(old=>{
-      const next=old.includes(seat.id)?old.filter(id=>id!==seat.id):[...old,seat.id];
+  const toggle=async(seat:Seat)=>{
+    if(seat.status!=="available"||optionsLoading) return;
+    if(selected.includes(seat.id)){
+      const next=selected.filter(id=>id!==seat.id);
+      const choices={...ticketChoices};delete choices[seat.id];
+      setSelected(next);setTicketChoices(choices);
       sessionStorage.setItem("cinemaflow:selected",JSON.stringify(next));
-      return next;
-    });
+      sessionStorage.setItem("cinemaflow:ticket-choices",JSON.stringify(choices));
+      return;
+    }
+    if(!context?.bookingUrl)return;
+    setOptionsLoading(true);setError("");
+    try{
+      const response=await fetch(`/api/seats/handoff?bookingUrl=${encodeURIComponent(context.bookingUrl)}`,{cache:"no-store"});
+      const result=await response.json();
+      if(!response.ok||!Array.isArray(result.ticketTypes)||!result.ticketTypes.length)throw new Error(result.error||"Caribbean no devolvió los tipos de entrada.");
+      setTicketOptions(result.ticketTypes);setPendingSeat(seat);
+    }catch(e){setError(e instanceof Error?e.message:"No se pudieron cargar las tarifas de Caribbean.");}
+    finally{setOptionsLoading(false);}
+  };
+  const addPendingTicket=(ticketTypeId:string)=>{
+    if(!pendingSeat)return;
+    const next=[...selected,pendingSeat.id];const choices={...ticketChoices,[pendingSeat.id]:ticketTypeId};
+    setSelected(next);setTicketChoices(choices);setPendingSeat(null);
+    sessionStorage.setItem("cinemaflow:selected",JSON.stringify(next));
+    sessionStorage.setItem("cinemaflow:ticket-choices",JSON.stringify(choices));
   };
 
   const refresh=async()=>{
@@ -86,7 +105,7 @@ export default function SeatMapPage(){
       const response=await fetch("/api/seats/handoff",{
         method:"POST",
         headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({bookingUrl:context.bookingUrl,seatIds:selected}),
+        body:JSON.stringify({bookingUrl:context.bookingUrl,seatSelections:selected.map(seatId=>({seatId,ticketTypeId:ticketChoices[seatId]}))}),
       });
       const result=await response.json();
       if(!response.ok) throw new Error(result.error||"No se pudo transferir la selección a Caribbean.");
@@ -149,7 +168,7 @@ export default function SeatMapPage(){
         <p className="map-distance-note">La fuente oficial publica la distribución y el orden de las filas, pero no las dimensiones físicas de la sala ni la distancia en metros entre pantalla y asientos. Por eso no mostramos metros inventados. Si conseguimos un plano acotado o medidas verificables, podremos calibrar la distancia real.</p>
       </section>
 
-      <section className="map-bottom">
+      {pendingSeat&&<div className="map-ticket-overlay" role="dialog" aria-modal="true" aria-label="Seleccionar tipo de entrada"><div className="map-ticket-dialog"><button className="map-ticket-close" onClick={()=>setPendingSeat(null)} aria-label="Cerrar">×</button><span className="map-kicker">ASIENTO {pendingSeat.label}</span><h2>Elige tu entrada</h2><p>Selecciona el tipo de boleto para este asiento.</p><div className="map-ticket-options">{ticketOptions.map(option=><button key={option.id} className="map-ticket-option" onClick={()=>addPendingTicket(option.id)}><span>{option.name}</span><strong>Añadir <Check size={15}/></strong></button>)}</div></div></div>}\n      <section className="map-bottom">
         <div className="map-picked"><div className="map-check"><Check size={16}/></div><div><strong>{selected.length?selected.length+" asiento(s) seleccionado(s)":"Selecciona tus asientos"}</strong><span>{selected.length?selectedDetails.map(seat=>seat.label).filter(Boolean).join(" · ")||"Asientos seleccionados":"Los asientos se confirman en la plataforma oficial."}</span></div></div>
         <button className="map-continue" onClick={continueToCaribbean} disabled={!selected.length||handoffLoading}>{handoffLoading?<><RefreshCw size={15} className="spin"/> Verificando…</>:<>Continuar con {selected.length||""} asiento(s) <ExternalLink size={15}/></>}</button>
       </section>
