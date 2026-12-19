@@ -186,16 +186,16 @@ export async function GET(request: NextRequest) {
         if (!asset.ok) return { path: new URL(assetUrl).pathname, status: asset.status, bytes: 0, endpoints: [], signals: [] };
         const fullSource = await asset.text();
         const source = fullSource.slice(0, 8_000_000);
-        const operationTerms = /seatChartForShowing|selectSeat|selectedSeats|addSeat|removeSeat|createOrder|updateOrder|reserveSeat|checkout|showingId/gi;
+        const operationTerms = /seatChartForShowing|selectSeat|selectedSeats|seatSelection|toggleSeat|addSeat|removeSeat|createOrder|updateOrder|reserveSeat|holdSeat|seatHold|cartLinesAdd|cartCreate|addToCart|lineItems|ticket|reservation|booking|checkout|showingId|orderId/gi;
         const operationFindings = unique([...source.matchAll(operationTerms)].map(match => {
           const start = Math.max(0, (match.index ?? 0) - 260);
           return source.slice(start, Math.min(source.length, (match.index ?? 0) + 520)).replace(/\s+/g, " ").slice(0, 780);
         })).slice(0, 24);
         const graphqlOperations = unique([...source.matchAll(/\b(?:query|mutation|subscription)\s+([A-Za-z_][A-Za-z0-9_]*)/g)]
-          .map(match => match[0].slice(0, 180))).slice(0, 160);
+          .map(match => match[0].slice(0, 180))).slice(0, 240);
         const operationNameValues = unique([...source.matchAll(/operationName\s*[:=]\s*["']([^"']+)["']/g)]
           .map(match => match[1])).slice(0, 160);
-        const seatRelatedFindings = unique([...source.matchAll(/(?:seatChartForShowing|selectSeat|selectedSeats|addSeat|removeSeat|reserveSeat|seatId|seat_id|seatIds|showingId|orderId)/gi)].map(match => {
+        const seatRelatedFindings = unique([...source.matchAll(/(?:seatChartForShowing|selectSeat|selectedSeats|seatSelection|toggleSeat|addSeat|removeSeat|reserveSeat|holdSeat|seatHold|cartLinesAdd|cartCreate|addToCart|lineItems|ticket|reservation|booking|seatId|seat_id|seatIds|showingId|orderId)/gi)].map(match => {
           const start = Math.max(0, (match.index ?? 0) - 420);
           return source.slice(start, Math.min(source.length, (match.index ?? 0) + 900)).replace(/\s+/g, " ").slice(0, 1320);
         })).slice(0, 80);
