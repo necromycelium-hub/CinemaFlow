@@ -29,7 +29,7 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({
     provider: "caribbean-rd-seat-map",
     status: "provider_pending",
-    reason: "We identified the official showing, but the Dominican Republic seat-map feed still needs verification and display authorization.",
+    reason: "We identified the official showing. We are still verifying the Dominican Republic seat-availability transport; no seat status is guessed or substituted.",
     cinemaSlug: showing.cinemaSlug,
     movieSlug: showing.movieSlug,
     showingId: showing.showingId,
