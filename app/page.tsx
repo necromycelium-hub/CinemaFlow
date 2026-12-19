@@ -266,7 +266,8 @@ export default function Home() {
               const poster = posterUrl(movie.poster_path);
               return <article className={`movie-card live-movie ${isOpen?"expanded":""}`} key={movie.id}>
                 <button className="movie-pick" onClick={()=>{setSelectedMovie(isOpen?null:movie.id);if(!isOpen&&cinemaMovie?.showtimes?.length)void loadShowtimeAvailability(cinemaMovie.showtimes);}} aria-expanded={isOpen}>
-                  <div className="poster" style={poster?{backgroundImage:`url("${poster}")`}:undefined}>
+                  <div className={`poster ${poster ? "has-poster" : "poster-placeholder"}`}>
+                    {poster ? <img className="poster-image" src={poster} alt={`Póster de ${movie.title}`} loading="lazy" referrerPolicy="no-referrer" onError={event => { event.currentTarget.style.display = "none"; event.currentTarget.parentElement?.classList.add("poster-placeholder"); }} /> : <div className="poster-fallback"><Clapperboard size={34}/><span>CINEMAFLOW</span></div>}
                     <div className="poster-top">{movie.vote_average ? <span className="rating"><Star size={10} fill="currentColor"/>{movie.vote_average.toFixed(1)}</span> : null}</div>
                     <div className="poster-bottom"><small>{movie.cinemaCount ? `${movie.cinemaCount} cines · ${movie.showtimeCount || 0} funciones` : "En cartelera"}</small><strong>{movie.title}</strong></div>
                   </div>
