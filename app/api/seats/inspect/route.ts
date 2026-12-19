@@ -123,7 +123,7 @@ export async function GET(request: NextRequest) {
         return url.protocol === "https:" && (url.hostname === "caribbeancinemas.com" || url.hostname.endsWith(".caribbeancinemas.com")) ? url.toString() : null;
       } catch { return null; }
     };
-    const scriptUrls = unique(scriptEntries.map(resolveScriptUrl).filter((value): value is string => Boolean(value))).slice(0, 30);
+    const scriptUrls = unique([...scriptEntries.map(resolveScriptUrl).filter((value): value is string => Boolean(value)), new URL("/js/vendor.e18fd9ea.js", sourceUrl.origin).toString()]).slice(0, 30);
     const scriptSources = unique(scriptEntries.map(entry => entry.src).filter((value): value is string => Boolean(value))).slice(0, 40);
     const scriptHostnames = unique(scriptEntries.flatMap(entry => {
       if (!entry.src) return [];
