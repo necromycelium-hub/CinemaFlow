@@ -39,7 +39,6 @@ export default function Home() {
   const [showtimeLoading, setShowtimeLoading] = useState(false);
   const [error, setError] = useState("");
   const [showtimeError, setShowtimeError] = useState("");
-  const [sourceReady, setSourceReady] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -50,7 +49,6 @@ export default function Home() {
         const nextCinemas = data.cinemas || [];
         setCinemas(nextCinemas);
         if (nextCinemas.length) setCinemaId(nextCinemas[0].id);
-        setSourceReady(true);
         setError("");
       })
       .catch(e => { if (active) setError(e instanceof Error ? e.message : "No se pudo conectar con Caribbean Cinemas."); })
@@ -93,9 +91,6 @@ export default function Home() {
         combined.push({
           id: screening.id || `cinema-movie-${index}`,
           title: screening.title,
-          poster_path: screening.posterPath,
-          release_date: screening.releaseDate ?? undefined,
-          vote_average: screening.rating ?? undefined,
         });
         knownTitles.add(key);
       }
