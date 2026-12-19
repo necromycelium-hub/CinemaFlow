@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, CalendarDays, Clapperboard, Clock3, MapPin, Search, Star, Ticket, ExternalLink, RefreshCw } from "lucide-react";
+import { ArrowRight, CalendarDays, Clapperboard, MapPin, Search, Star, Ticket, ExternalLink, RefreshCw } from "lucide-react";
 
 type Cinema = {
   id: number; name: string; city?: string | null; address?: string | null;
@@ -34,7 +34,7 @@ const timeLabel = (value: string) => {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat("es-DO", { hour: "numeric", minute: "2-digit", timeZone: "America/Santo_Domingo" }).format(date);
 };
-const moneyLabel = (amount?: number | null, currency?: string | null) => {
+const normalizeTitle = (value: string) => value.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();\nconst moneyLabel = (amount?: number | null, currency?: string | null) => {
   if (amount == null) return "Precio en Caribbean";
   return new Intl.NumberFormat("es-DO", { style: "currency", currency: currency || "DOP", maximumFractionDigits: 0 }).format(amount);
 };
@@ -86,13 +86,27 @@ export default function Home() {
   }, [cinemaId, date]);
 
   const selectedCinema = cinemas.find(c => String(c.id) === cinemaId);
-  const filteredMovies = useMemo(() => movies.filter(m => m.title.toLowerCase().includes(query.toLowerCase())), [movies, query]);
-  const activeCinemaMovies = useMemo(() => {
-    const map = new Map(screenings.map(m => [m.title.toLowerCase(), m]));
-    return filteredMovies.map(m => ({ movie: m, cinemaMovie: map.get(m.title.toLowerCase()) }))
-      .filter(item => item.cinemaMovie || !screenings.length);
-  }, [filteredMovies, screenings]);
-  const selectedCinemaMovie = screenings.find(m => m.id === selectedMovie) || screenings.find(m => m.title === movies.find(x => x.id === selectedMovie)?.title);
+  const filteredMovies = useMemo(() => {
+    // Keep the provider's cinema-specific titles visible even when its general
+    // now-playing catalog uses a different title, localization, or release window.
+    const combined = [...movies];
+    const knownTitles = new Set(movies.map(movie => normalizeTitle(movie.title)));
+    screenings.forEach((screening, index) => {
+      const key = normalizeTitle(screening.title);
+      if (!knownTitles.has(key)) {
+        combined.push({
+          id: screening.id ?? -(index + 1),
+          title: screening.title,
+          poster_path: screening.posterPath,
+          release_date: screening.releaseDate ?? undefined,
+          vote_average: screening.rating ?? undefined,
+        });
+        knownTitles.add(key);
+      }
+    });
+    const needle = normalizeTitle(query);
+    return combined.filter(movie => normalizeTitle(movie.title).includes(needle));
+  }, [movies, screenings, query]);
   const openOfficial = (url?: string | null) => window.open(url || OFFICIAL_CINEMA, "_blank", "noopener,noreferrer");
 
   return (
@@ -130,7 +144,7 @@ export default function Home() {
           {showtimeError && <div className="api-state error"><span>{showtimeError}</span></div>}
           {!loading && !error && <div className="movie-grid">
             {filteredMovies.map(movie => {
-              const cinemaMovie = screenings.find(m => m.title.toLowerCase() === movie.title.toLowerCase());
+              const cinemaMovie = screenings.find(m => normalizeTitle(m.title) === normalizeTitle(movie.title));
               const isOpen = selectedMovie === movie.id;
               const poster = posterUrl(movie.poster_path);
               return <article className={`movie-card live-movie ${isOpen?"expanded":""}`} key={movie.id}>
