@@ -3,22 +3,39 @@ import { officialBookingUrl } from "@/lib/caribbean";
 
 export const dynamic = "force-dynamic";
 
+function parseShowingRoute(raw: string) {
+  const safeUrl = officialBookingUrl(raw);
+  if (!safeUrl) return null;
+  const url = new URL(safeUrl);
+  const match = url.pathname.match(/^\/([^/]+)\/checkout\/showing\/([^/]+)\/(\d+)\/?$/);
+  if (!match) return null;
+  return { cinemaSlug: match[1], movieSlug: match[2], showingId: match[3] };
+}
+
 export async function GET(request: NextRequest) {
   const bookingUrl = request.nextUrl.searchParams.get("bookingUrl");
-  if (!bookingUrl || !officialBookingUrl(bookingUrl)) {
-    return NextResponse.json({ error: "A valid official Caribbean showing URL is required." }, { status: 400 });
+  if (!bookingUrl) {
+    return NextResponse.json({ error: "A Caribbean showing URL is required." }, { status: 400 });
   }
 
-  // Deliberately fail closed until Caribbean confirms an RD seat-map feed and
-  // the permission to display its seat-level availability inside CinemaFlow.
-  // Never substitute a sample layout or infer availability from a booking link.
+  const showing = parseShowingRoute(bookingUrl);
+  if (!showing) {
+    return NextResponse.json({ error: "The official showing URL does not contain a recognized Dominican showing ID." }, { status: 400 });
+  }
+
+  // RD's public site exposes stable showing identifiers, but its seat-map
+  // transport has not yet been verified. Keep this endpoint fail-closed:
+  // never substitute a PR API response, a sample layout, or inferred seats.
   return NextResponse.json({
     provider: "caribbean-rd-seat-map",
-    status: "unavailable",
-    reason: "The Dominican Republic seat-map provider has not yet been verified for this showing.",
+    status: "provider_pending",
+    reason: "We identified the official showing, but the Dominican Republic seat-map feed still needs verification and display authorization.",
+    cinemaSlug: showing.cinemaSlug,
+    movieSlug: showing.movieSlug,
+    showingId: showing.showingId,
     updatedAt: null,
     seats: null,
-    bookingUrl,
+    bookingUrl: showing.bookingUrl,
   }, {
     status: 503,
     headers: { "Cache-Control": "no-store" },
