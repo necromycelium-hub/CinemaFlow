@@ -230,7 +230,7 @@ export default function Home() {
                   {showtimeLoading ? <span className="subtle">Cargando funciones…</span> :
                     cinemaMovie?.showtimes?.length ? cinemaMovie.showtimes.map((show,i)=><div className="showtime-row" key={`${show.start}-${i}`}>
                       <div><strong>{timeLabel(show.start)}</strong><small>Horario publicado por Caribbean Cinemas</small><small>{moneyLabel()}</small><span className="seat-status"><Armchair size={12}/> Asientos: consultar en Caribbean</span></div>
-                      <button className="buy-btn" onClick={()=>{openOfficial(officialSeatMapUrl(show.bookingUrl));void loadSeatMap(show.bookingUrl);}}>Ver mapa <Armchair size={12}/></button>
+                      <button className="buy-btn" onClick={()=>{void loadSeatMap(show.bookingUrl);}}>Ver mapa <Armchair size={12}/></button>
                     </div>) : <div className="no-showtimes">No encontramos funciones publicadas para esta película, cine y fecha. <a href={OFFICIAL_CINEMA} target="_blank" rel="noreferrer">Ver en Caribbean <ExternalLink size={11}/></a></div>}
                   {seatMapUrl && cinemaMovie?.showtimes.some(item => item.bookingUrl === seatMapUrl) && <div className="seat-explorer">
                     <div className="seat-explorer-head"><div><strong>Seat Explorer</strong><small>Mapa de asientos de esta función</small></div><button className="seat-refresh" onClick={()=>loadSeatMap(seatMapUrl)} disabled={seatMapLoading}><RefreshCw size={13}/> Actualizar</button></div>
