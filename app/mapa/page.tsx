@@ -46,7 +46,8 @@ export default function SeatMapPage(){
     };
   },[map]);
 
-  const selectedDetails=useMemo(()=>map?.rows.flatMap(row=>row.seats).filter(seat=>selected.includes(seat.id))??[],[map,selected]);
+  const selectedDetails=useMemo(()=>map?.rows.flatMap(row=>row.seats.map(seat=>({ ...seat, rowLabel:row.label, distanceRow:row.distanceRow }))).filter(seat=>selected.includes(seat.id))??[],[map,selected]);
+  const physicalRowCount=useMemo(()=>map?.rows.filter(row=>row.distanceRow!==null&&row.distanceRow!==undefined).length??0,[map]);
 
   const toggle=(seat:Seat)=>{
     if(seat.status!=="available") return;
@@ -107,7 +108,7 @@ export default function SeatMapPage(){
         <div className="map-scroll">
           <div className="map-scaled" style={{transform:`scale(${zoom})`}}>
             <div className="map-screen-wrap"><div className="map-screen-glow"/><div className="map-screen">{map.screenLabel||"PANTALLA"}</div></div>
-            <div className="map-rows">{map.rows.map((row,rowIndex)=><div className="map-row" key={`${row.label||"aisle"}-${rowIndex}`}><span className="map-row-label">{row.label}</span>{row.seats.map(seat=><button key={seat.id} aria-label={`Fila ${row.label||"pasillo"}, asiento ${seat.label||"sin número"}, ${seat.status}${seat.distanceMeters?`, distancia aproximada ${seat.distanceMeters} metros`:""}`} title={seat.label?`${seat.label} · ${seat.status}${seat.distanceMeters?` · ~${seat.distanceMeters} m de pantalla`:""}`:seat.status} disabled={seat.status!=="available"} className={`map-seat ${seat.status} ${String(seat.kind||"").toLowerCase().replace(/[^a-z0-9-]/g,"-")} ${selected.includes(seat.id)?"selected":""}`} onClick={()=>toggle(seat)}>{seat.status==="aisle"?"":seat.label}</button>)}</div>)}</div>
+            <div className="map-rows">{map.rows.map((row,rowIndex)=><div className="map-row" key={`${row.label||"aisle"}-${rowIndex}`}><span className="map-row-label">{row.label}</span>{row.seats.map(seat=><button key={seat.id} aria-label={`Fila ${row.label||"pasillo"}, asiento ${seat.label||"sin número"}, ${seat.status}`} title={seat.label?`${seat.label} · ${seat.status}`:seat.status} className={`map-seat ${seat.status} ${String(seat.kind||"").toLowerCase().replace(/[^a-z0-9-]/g,"-")} ${selected.includes(seat.id)?"selected":""}`} onClick={()=>toggle(seat)}>{seat.status==="aisle"?"":seat.label}</button>)}</div>)}</div>
           </div>
         </div>
         <div className="map-legend">
@@ -116,9 +117,9 @@ export default function SeatMapPage(){
       </section>
 
       <section className="map-distance-panel">
-        <div className="map-distance-heading"><div><span className="map-distance-eyebrow">PERSPECTIVA DE SALA</span><strong>Distancia estimada a la pantalla</strong><p>Estimación geométrica según la posición de cada fila y asiento.</p></div><div className="map-distance-icon">↗</div></div>
-        {selectedDetails.length ? <div className="map-distance-selections">{selectedDetails.map(seat=><div key={seat.id}><strong>{seat.label}</strong><span>{typeof seat.distanceMeters==="number"?`≈ ${seat.distanceMeters.toFixed(1)} m`:"Distancia no calculada"}</span></div>)}</div> : <div className="map-distance-empty">Selecciona un asiento disponible para ver qué tan lejos estaría de la pantalla.</div>}
-        <p className="map-distance-note">Estimación orientativa: CinemaFlow asume 2.4 m desde la pantalla hasta la primera fila, 1.05 m entre filas y 56 cm por posición. Caribbean no publica las dimensiones físicas de esta sala; la distancia real puede variar.</p>
+        <div className="map-distance-heading"><div><span className="map-distance-eyebrow">PERSPECTIVA DE SALA</span><strong>Ubicación respecto a la pantalla</strong><p>Posición real según el orden de filas publicado por Caribbean.</p></div><div className="map-distance-icon">↗</div></div>
+        {selectedDetails.length ? <div className="map-distance-selections">{selectedDetails.map(seat=><div key={seat.id}><strong>{seat.label}</strong><span>{seat.rowLabel ? `Fila ${seat.rowLabel} · ${seat.distanceRow} de ${physicalRowCount}` : "Fila identificada por Caribbean"}</span></div>)}</div> : <div className="map-distance-empty">Selecciona un asiento para identificar su fila y su posición relativa frente a la pantalla.</div>}
+        <p className="map-distance-note">La fuente oficial publica la distribución y el orden de las filas, pero no las dimensiones físicas de la sala ni la distancia en metros entre pantalla y asientos. Por eso no mostramos metros inventados. Si conseguimos un plano acotado o medidas verificables, podremos calibrar la distancia real.</p>
       </section>
 
       <section className="map-bottom">
