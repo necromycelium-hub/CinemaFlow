@@ -273,7 +273,7 @@ export async function POST(request: NextRequest) {
     if (!value || typeof value !== "object") return [];
     const item = value as { seatId?: unknown; ticketTypeId?: unknown };
     if (typeof item.seatId !== "string" || !item.seatId.trim()) return [];
-    if (typeof item.ticketTypeId !== "string" || !/^\\d+$/.test(item.ticketTypeId.trim())) return [];
+    if (typeof item.ticketTypeId !== "string" || !/^\d+$/.test(item.ticketTypeId.trim())) return [];
     return [{ seatId: item.seatId.trim(), ticketTypeId: item.ticketTypeId.trim() }];
   });
   const seatIds = [...new Set(validSelections.map(item => item.seatId))];
