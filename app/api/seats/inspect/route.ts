@@ -168,13 +168,13 @@ export async function GET(request: NextRequest) {
       .filter(entry => !entry.src && entry.inline.trim())
       .slice(0, 20)
       .map((entry, index) => {
-        const source = entry.inline.replace(/\\s+/g, " ").trim();
-        const terms = /graphql|seat|showing|checkout|availability|reservation|fetch\\(|XMLHttpRequest|application\\/json|__NEXT_DATA__|apollo|csrf/gi;
+        const source = entry.inline.replace(/\s+/g, " ").trim();
+        const terms = /graphql|seat|showing|checkout|availability|reservation|fetch\(|XMLHttpRequest|application\/json|__NEXT_DATA__|apollo|csrf/gi;
         const matches = unique([...source.matchAll(terms)].map(match => {
           const start = Math.max(0, (match.index ?? 0) - 180);
           return source.slice(start, Math.min(source.length, (match.index ?? 0) + 360));
         })).slice(0, 12);
-        return { page: entry.page, index: index + 1, bytes: entry.inline.length, type: entry.attributes.match(/\\btype=["']([^"']+)["']/i)?.[1] ?? "classic", matches };
+        return { page: entry.page, index: index + 1, bytes: entry.inline.length, type: entry.attributes.match(/\btype=["']([^"']+)["']/i)?.[1] ?? "classic", matches };
       });
     const assetResults = await Promise.all(scriptUrls.map(async assetUrl => {
       try {
