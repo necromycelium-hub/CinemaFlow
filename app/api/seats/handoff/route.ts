@@ -1,0 +1,302 @@
+import { NextRequest, NextResponse } from "next/server";
+import { randomInt } from "node:crypto";
+import { CINEMAS, officialBookingUrl } from "@/lib/caribbean";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+const GRAPHQL_URL = "https://rd.caribbeancinemas.com/graphql";
+
+const CONFIG_QUERY = `
+  mutation ($clientConfigInput: ClientConfigInput!) {
+    addOrUpdateClientConfig(input: { clientConfigInput: $clientConfigInput }) {
+      clientConfig {
+        priceCards { id priceCardItems { ticketTypeId itemPackageId } }
+        ticketTypes { id name archivedAt channels }
+      }
+    }
+  }
+`;
+
+const SHOWING_QUERY = `
+  query ($id: ID!) {
+    showing(id: $id) { id priceCardId customPriceCardId overridePriceCard screenId }
+  }
+`;
+
+const SEAT_CHART_QUERY = `
+  query ($showingId: ID!, $orderId: ID) {
+    seatChartForShowing(showingId: $showingId, orderId: $orderId) {
+      id name seatCount seatChart seatChartOptions __typename
+    }
+  }
+`;
+
+const ORDER_MUTATION = `
+  mutation ($orderInput: OrderInput!) {
+    addOrUpdateOrder(input: { orderInput: $orderInput }) {
+      order {
+        id
+        siteId
+        state
+        orderItems {
+          id
+          type
+          ticket { id seatName ticketTypeId }
+        }
+      }
+    }
+  }
+`;
+
+function parseShowing(raw: string) {
+  const safe = officialBookingUrl(raw);
+  if (!safe) return null;
+  const url = new URL(safe);
+  if (url.hostname !== "rd.caribbeancinemas.com") return null;
+  const match = url.pathname.match(/^\/([^/]+)\/checkout\/showing\/[^/]+\/(\d+)\/?$/);
+  if (!match) return null;
+  const cinema = CINEMAS.find(item => item.id === match[1]);
+  if (!cinema) return null;
+  return { cinema, showingId: match[2], bookingUrl: safe };
+}
+
+function cookieHeader(response: Response) {
+  const headers = response.headers as Headers & { getSetCookie?: () => string[] };
+  const values = headers.getSetCookie?.() ?? [response.headers.get("set-cookie") ?? ""];
+  return values.map(value => value.split(";")[0].trim()).filter(Boolean).join("; ");
+}
+
+function statusOf(seat: Record<string, unknown>) {
+  const seatType = String(seat.seatType ?? "").toLowerCase();
+  const availabilityType = String(seat.availabilityType ?? "").toLowerCase();
+  if (seatType === "aisle" || availabilityType === "aisle") return "aisle";
+  if (seat.available === true) return "available";
+  if (["reserved", "broken", "house", "unavailable"].includes(availabilityType)) return availabilityType;
+  if (seatType === "regular-seat" && seat.available === false) return "reserved";
+  return "unavailable";
+}
+
+async function graphQL(query: string, variables: Record<string, unknown>, headers: Record<string, string>) {
+  const response = await fetch(GRAPHQL_URL, {
+    method: "POST",
+    headers: { Accept: "application/json", "Content-Type": "application/json", ...headers },
+    body: JSON.stringify({ query, variables }),
+    cache: "no-store",
+    signal: AbortSignal.timeout(15000),
+  });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok || !payload) throw new Error(`Caribbean respondió HTTP ${response.status}.`);
+  if (payload.errors?.length) throw new Error(payload.errors.map((item: { message?: string }) => item.message || "Error GraphQL").join("; "));
+  return payload.data;
+}
+
+function makeOrderInput(showingId: string, ticketTypeId: string, seatNames: string[]) {
+  const sessionIdentifier = randomInt(10000000, 99999999);
+  const orderItems = seatNames.map((seatName, index) => {
+    const itemLocalId = -(randomInt(100000, 900000) + index);
+    const ticketLocalId = itemLocalId - 1;
+    return {
+      type: "ticket",
+      refillSourceOrderItemId: null,
+      description: null,
+      details: "[]",
+      ticket: {
+        showingId: Number(showingId),
+        tickets: [],
+        userId: null,
+        seatName,
+        localId: ticketLocalId,
+        sessionIdentifier,
+        ticketTypeId: Number(ticketTypeId),
+      },
+      membershipInterval: null,
+      pointsUsed: 0,
+      pointsEarned: 0,
+      pointsSpent: 0,
+      discountUserId: null,
+      manualDiscount: false,
+      discountGroupKey: null,
+      forceApplyDiscountId: null,
+      skipVoucher: false,
+      voucherId: null,
+      voucherTypeSwapped: false,
+      voucherUserId: null,
+      taxable: false,
+      splitPaymentDetails: JSON.stringify({ splitRatio: 0, payAmount: 0, paidAmount: 0 }),
+      deliveryType: null,
+      hasDueTime: null,
+      dueTime: null,
+      nameForOrder: null,
+      pagerNumber: null,
+      deliveryDetails: null,
+      deliveryLocation: null,
+      deliveryPositions: "[]",
+      tableName: null,
+      theaterSeatName: null,
+      itemSourceLocationId: null,
+      placedAt: null,
+      paidAt: null,
+      voidedAt: null,
+      isCashOut: false,
+      itemPackageId: null,
+      itemPackageItemId: null,
+      itemPackageItemDiscountAmountCents: 0,
+      itemPackageDetails: JSON.stringify({ excludedItemPackageIds: [], packageGroupIdentifier: null }),
+      localId: itemLocalId,
+      sessionIdentifier,
+      bookingFeeTypeId: null,
+      discountId: null,
+      promotionHighlightId: null,
+      voucherTypeId: null,
+    };
+  });
+
+  return {
+    comments: null,
+    userId: null,
+    activityBookings: [],
+    tabInformationConfirmed: false,
+    signatureImage: null,
+    stripePaymentAmountCents: 0,
+    paymentConnectorAmountCents: 0,
+    paymentConnectorTransactionOptions: "{}",
+    startedViaQrCode: false,
+    deliveryType: null,
+    deliverReadyToServeItems: false,
+    deliverFastPrepItems: false,
+    hasDueTime: false,
+    dueTime: null,
+    deliveryEmailAddress: null,
+    deliveryPhone: null,
+    deliveryPhoneCountryCode: null,
+    deliveryFirstName: null,
+    deliveryLastName: null,
+    identifyWithDeliveryInfo: false,
+    nameForOrder: null,
+    pagerNumber: null,
+    deliveryDetails: null,
+    deliveryLocation: null,
+    deliveryPositions: "[]",
+    deliveryOwnerPosition: null,
+    tableName: null,
+    numberOfGuests: null,
+    sendSmsReceipt: false,
+    action: null,
+    printReceipt: false,
+    emailReceipt: false,
+    mergeTabOrderId: null,
+    taxExempt: false,
+    acknowledgedTermsOfService: false,
+    phoneOrder: false,
+    invoicedOrder: false,
+    fiscalTransactionDetails: "{}",
+    recaptchaToken: null,
+    groupTicket: false,
+    localId: -randomInt(100000, 900000),
+    sessionIdentifier,
+    orderItems,
+  };
+}
+
+export async function POST(request: NextRequest) {
+  const body = await request.json().catch(() => null) as { bookingUrl?: string; seatIds?: unknown } | null;
+  if (!body || typeof body.bookingUrl !== "string" || !Array.isArray(body.seatIds)) {
+    return NextResponse.json({ error: "Se necesita una función y una selección de asientos válida." }, { status: 400 });
+  }
+  const showing = parseShowing(body.bookingUrl);
+  if (!showing) return NextResponse.json({ error: "La función no pertenece a una sucursal dominicana compatible." }, { status: 400 });
+  const seatIds = [...new Set(body.seatIds.filter((id): id is string => typeof id === "string" && id.length > 0))];
+  if (!seatIds.length || seatIds.length > 10) {
+    return NextResponse.json({ error: "Selecciona entre 1 y 10 asientos." }, { status: 400 });
+  }
+
+  const seatMapUrl = `https://rd.caribbeancinemas.com/${showing.cinema.id}/checkout/seats/${showing.showingId}/`;
+  const commonHeaders = {
+    Origin: "https://rd.caribbeancinemas.com",
+    Referer: seatMapUrl,
+    "User-Agent": "CinemaFlow/1.0 (+https://cinemaflow-senlie.vercel.app)",
+    "site-id": showing.cinema.siteId,
+    "circuit-id": showing.cinema.circuitId,
+    "client-type": "consumer",
+    "is-electron-mode": "false",
+    "showing-id": showing.showingId,
+  };
+
+  try {
+    // This validation action initializes a fresh, official Caribbean guest session.
+    const bootstrapResponse = await fetch(GRAPHQL_URL, {
+      method: "POST",
+      headers: { Accept: "application/json", "Content-Type": "application/json", ...commonHeaders },
+      body: JSON.stringify({ query: CONFIG_QUERY, variables: { clientConfigInput: { version: null, action: "validate" } } }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(15000),
+    });
+    const cookies = cookieHeader(bootstrapResponse);
+    const bootstrap = await bootstrapResponse.json().catch(() => null);
+    if (!bootstrapResponse.ok || !cookies || !bootstrap?.data?.addOrUpdateClientConfig?.clientConfig) {
+      throw new Error("Caribbean no pudo inicializar una sesión oficial de invitado para esta función.");
+    }
+    const sessionHeaders = { ...commonHeaders, Cookie: cookies };
+
+    const [showingData, chartData] = await Promise.all([
+      graphQL(SHOWING_QUERY, { id: showing.showingId }, sessionHeaders),
+      graphQL(SEAT_CHART_QUERY, { showingId: showing.showingId, orderId: null }, sessionHeaders),
+    ]);
+    const officialShowing = showingData?.showing;
+    const chart = chartData?.seatChartForShowing;
+    if (!officialShowing || !chart?.seatChart) throw new Error("Caribbean no devolvió los datos actuales de la función y sus asientos.");
+
+    const sourceRows = typeof chart.seatChart === "string" ? JSON.parse(chart.seatChart) : chart.seatChart;
+    if (!Array.isArray(sourceRows)) throw new Error("El mapa oficial tiene un formato que CinemaFlow no reconoce.");
+    const seats = sourceRows.flat().filter((seat: unknown): seat is Record<string, unknown> => !!seat && typeof seat === "object");
+    const chosen = seatIds.map(id => seats.find(seat => String(seat.id ?? "") === id));
+    const unavailable = chosen.some(seat => !seat || statusOf(seat) !== "available" || !String(seat.name ?? "").trim());
+    if (unavailable) {
+      return NextResponse.json({ error: "Uno o más asientos dejaron de estar disponibles. Actualizamos el mapa; revisa tu selección." }, { status: 409 });
+    }
+    const seatNames = chosen.map(seat => String(seat!.name).trim());
+
+    const config = bootstrap.data.addOrUpdateClientConfig.clientConfig;
+    const priceCardId = officialShowing.customPriceCardId || officialShowing.priceCardId;
+    const priceCard = (config.priceCards || []).find((card: { id: string }) => String(card.id) === String(priceCardId));
+    if (!priceCard) throw new Error("No encontramos la tarifa oficial de esta función.");
+    const ticketTypes = config.ticketTypes || [];
+    const eligibleTypeIds = (priceCard.priceCardItems || [])
+      .filter((item: { itemPackageId?: string | null; ticketTypeId?: string | number | null }) => !item.itemPackageId && item.ticketTypeId)
+      .map((item: { ticketTypeId: string | number }) => String(item.ticketTypeId));
+    const eligibleTypes = ticketTypes.filter((type: { id: string | number; name: string; archivedAt?: string | null }) =>
+      eligibleTypeIds.includes(String(type.id)) && !type.archivedAt
+    );
+    const ticketType = eligibleTypes.find((type: { name: string }) => /^adulto$/i.test(type.name))
+      || eligibleTypes.find((type: { name: string }) => /adult|general/i.test(type.name))
+      || eligibleTypes[0];
+    if (!ticketType) throw new Error("Esta función no tiene un tipo de entrada general disponible para invitado.");
+
+    // The mutation is intentionally executed only from this explicit user POST.
+    // No payment method, payment amount, or payment transaction is submitted.
+    const orderInput = makeOrderInput(showing.showingId, String(ticketType.id), seatNames);
+    const orderData = await graphQL(ORDER_MUTATION, { orderInput }, sessionHeaders);
+    const order = orderData?.addOrUpdateOrder?.order;
+    const createdTickets = (order?.orderItems || [])
+      .filter((item: { type?: string; ticket?: { id?: string | number; seatName?: string } }) => item.type === "ticket" && item.ticket?.id)
+      .map((item: { ticket: { id: string | number; seatName?: string } }) => ({ id: String(item.ticket.id), seatName: item.ticket.seatName || "" }));
+    if (!order?.id || createdTickets.length !== seatNames.length) {
+      throw new Error("Caribbean no confirmó todos los tickets. No continúes con un checkout incompleto.");
+    }
+
+    const checkoutUrl = new URL(seatMapUrl);
+    checkoutUrl.searchParams.set("ticketId", createdTickets[0].id);
+    return NextResponse.json({
+      status: "created",
+      orderId: String(order.id),
+      tickets: createdTickets,
+      checkoutUrl: checkoutUrl.toString(),
+      message: "Caribbean creó los tickets de invitado. Completa la confirmación y el pago en su checkout oficial.",
+    }, { headers: { "Cache-Control": "no-store" } });
+  } catch (error) {
+    return NextResponse.json({
+      error: error instanceof Error ? error.message : "No se pudo transferir la selección a Caribbean.",
+    }, { status: 502, headers: { "Cache-Control": "no-store" } });
+  }
+}
