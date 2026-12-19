@@ -353,8 +353,8 @@ export async function POST(request: NextRequest) {
     const orderInput = makeOrderInput(showing.showingId, ticketSelections);
     const orderData = await graphQL(ORDER_MUTATION, { orderInput }, sessionHeaders, cookieJar);
     const order = orderData?.addOrUpdateOrder?.order;
-    const createdTickets = (order?.orderItems || [])
-      .filter((item: { type?: string; ticket?: { id?: string | number; seatName?: string } }) => item.type === "ticket" && item.ticket?.id)
+    const createdTickets: { id: string; seatName: string; ticketTypeId: string }[] = (order?.orderItems || [])
+      .filter((item: { type?: string; ticket?: { id?: string | number; seatName?: string; ticketTypeId?: string | number } }) => item.type === "ticket" && item.ticket?.id)
       .map((item: { ticket: { id: string | number; seatName?: string; ticketTypeId?: string | number } }) => ({
         id: String(item.ticket.id),
         seatName: String(item.ticket.seatName || "").trim(),
