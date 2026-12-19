@@ -330,19 +330,25 @@ export async function POST(request: NextRequest) {
     const order = orderData?.addOrUpdateOrder?.order;
     const createdTickets = (order?.orderItems || [])
       .filter((item: { type?: string; ticket?: { id?: string | number; seatName?: string } }) => item.type === "ticket" && item.ticket?.id)
-      .map((item: { ticket: { id: string | number; seatName?: string } }) => ({ id: String(item.ticket.id), seatName: item.ticket.seatName || "" }));
-    if (!order?.id || createdTickets.length !== seatNames.length) {
-      throw new Error("Caribbean no confirmó todos los tickets. No continúes con un checkout incompleto.");
+      .map((item: { ticket: { id: string | number; seatName?: string } }) => ({ id: String(item.ticket.id), seatName: String(item.ticket.seatName || "").trim() }));
+    const expectedSeatNames = [...seatNames].sort((a,b)=>a.localeCompare(b));
+    const returnedSeatNames = createdTickets.map(ticket=>ticket.seatName).sort((a,b)=>a.localeCompare(b));
+    if (!order?.id || createdTickets.length !== seatNames.length || expectedSeatNames.some((name,index)=>name !== returnedSeatNames[index])) {
+      throw new Error("Caribbean no confirmó exactamente los asientos solicitados. No continúes con un checkout incompleto.");
     }
 
-    const checkoutUrl = new URL(seatMapUrl);
+    // Caribbean's observed guest checkout continues through /checkout/items/
+    // using the ticketId query parameter; payment remains on the provider.
+    const checkoutUrl = new URL(`/${showing.cinema.id}/checkout/items/`, "https://rd.caribbeancinemas.com");
     checkoutUrl.searchParams.set("ticketId", createdTickets[0].id);
     return NextResponse.json({
       status: "created",
       orderId: String(order.id),
+      ticketId: createdTickets[0].id,
       tickets: createdTickets,
       checkoutUrl: checkoutUrl.toString(),
-      message: "Caribbean creó los tickets de invitado. Completa la confirmación y el pago en su checkout oficial.",
+      paymentUrl: null,
+      message: "Caribbean confirmó los tickets y sus asientos. Continúa en su checkout oficial para revisar los artículos y pagar.",
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return NextResponse.json({
