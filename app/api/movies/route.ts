@@ -1,24 +1,33 @@
-import { NextResponse } from "next/server";
-import { amodb, CinemaDataError } from "@/lib/amodb";
+import { NextRequest, NextResponse } from "next/server";
+import { CINEMAS, fetchCinemaShowtimes, todayInDominicanRepublic } from "@/lib/caribbean";
 
-type NowPlayingMovie = {
-  id: number; title: string; original_title?: string; overview?: string;
-  poster_path?: string | null; backdrop_path?: string | null; release_date?: string;
-  vote_average?: number; genre_ids?: number[]; original_language?: string;
-};
-
-export async function GET() {
-  try {
-    const data = await amodb<{ page: number; results: NowPlayingMovie[]; total_pages: number }>(
-      "/movie/now_playing?region=DO&page=1&language=es-DO", 1800
-    );
-    return NextResponse.json({
-      source: "amodb", country: "DO", page: data.page,
-      totalPages: data.total_pages, movies: data.results,
-      fetchedAt: new Date().toISOString(),
-    }, { headers: { "Cache-Control": "public, s-maxage=1800, stale-while-revalidate=300" } });
-  } catch (error) {
-    const status = error instanceof CinemaDataError ? error.status : 502;
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Movie catalog unavailable", source: "amodb" }, { status });
+export async function GET(request: NextRequest) {
+  const date = request.nextUrl.searchParams.get("date") || todayInDominicanRepublic();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    return NextResponse.json({ error: "date must use YYYY-MM-DD." }, { status: 400 });
   }
+  const results = await Promise.allSettled(CINEMAS.map(cinema => fetchCinemaShowtimes(cinema, date)));
+  const successful = results.filter((result): result is PromiseFulfilledResult<Awaited<ReturnType<typeof fetchCinemaShowtimes>>> => result.status === "fulfilled");
+  if (!successful.length) {
+    const firstError = results.find(result => result.status === "rejected");
+    return NextResponse.json({
+      error: firstError?.status === "rejected" && firstError.reason instanceof Error
+        ? firstError.reason.message : "Caribbean Cinemas public listings are temporarily unavailable.",
+      source: "Caribbean Cinemas public website",
+    }, { status: 502 });
+  }
+  const movies = new Map<string, { id: string; title: string; showtimeCount: number; cinemaCount: number }>();
+  successful.forEach(result => result.value.forEach(movie => {
+    const key = movie.title.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const current = movies.get(key) ?? { id: key.replace(/[^a-z0-9]+/g, "-"), title: movie.title, showtimeCount: 0, cinemaCount: 0 };
+    current.showtimeCount += movie.showtimes.length;
+    current.cinemaCount += 1;
+    movies.set(key, current);
+  }));
+  return NextResponse.json({
+    source: "Caribbean Cinemas public website",
+    date, movies: [...movies.values()].sort((a, b) => a.title.localeCompare(b.title)),
+    cinemasRead: successful.length, cinemasTotal: CINEMAS.length,
+    fetchedAt: new Date().toISOString(),
+  }, { headers: { "Cache-Control": "public, s-maxage=900, stale-while-revalidate=300" } });
 }
