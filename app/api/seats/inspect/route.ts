@@ -179,12 +179,20 @@ export async function GET(request: NextRequest) {
           const start = Math.max(0, (match.index ?? 0) - 260);
           return source.slice(start, Math.min(source.length, (match.index ?? 0) + 520)).replace(/\s+/g, " ").slice(0, 780);
         })).slice(0, 24);
+        const graphqlOperations = unique([...source.matchAll(/\b(?:query|mutation|subscription)\s+([A-Za-z_][A-Za-z0-9_]*)/g)]
+          .map(match => match[0].slice(0, 180))).slice(0, 160);
+        const operationNameValues = unique([...source.matchAll(/operationName\s*[:=]\s*["']([^"']+)["']/g)]
+          .map(match => match[1])).slice(0, 160);
+        const seatRelatedFindings = unique([...source.matchAll(/(?:seatChartForShowing|selectSeat|selectedSeats|addSeat|removeSeat|reserveSeat|seatId|seat_id|seatIds|showingId|orderId)/gi)].map(match => {
+          const start = Math.max(0, (match.index ?? 0) - 420);
+          return source.slice(start, Math.min(source.length, (match.index ?? 0) + 900)).replace(/\s+/g, " ").slice(0, 1320);
+        })).slice(0, 80);
         const endpoints = unique([...source.matchAll(/["'`]((?:https?:)?\/\/[^"'\`\s]+|\/?[A-Za-z0-9_./?=&-]*(?:api|ajax|seat|showing|ticket|reservation|availability|graphql)[A-Za-z0-9_./?=&-]*)["'`]/gi)]
           .map(match => sameOriginUrl(match[1], showing.finalUrl)?.pathname ?? null)
           .filter((value): value is string => Boolean(value))).slice(0, 60);
         const signals = unique([...source.matchAll(/(?:seatMap|seatmap|seat[_-]?status|showingId|showing_id|availability|reservation|graphql|ajax)[^\n]{0,120}/gi)]
           .map(match => match[0].slice(0, 120))).slice(0, 35);
-        return { path: new URL(assetUrl).pathname, status: asset.status, bytes: source.length, truncated: fullSource.length > source.length, endpoints, signals, operationFindings };
+        return { path: new URL(assetUrl).pathname, status: asset.status, bytes: source.length, truncated: fullSource.length > source.length, endpoints, signals, operationFindings, graphqlOperations, operationNameValues, seatRelatedFindings };
       } catch {
         return { path: new URL(assetUrl).pathname, status: 0, bytes: 0, endpoints: [], signals: [] };
       }
