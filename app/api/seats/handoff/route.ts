@@ -249,10 +249,14 @@ export async function POST(request: NextRequest) {
   const showing = parseShowing(body.bookingUrl);
   if (!showing) return NextResponse.json({ error: "La función no pertenece a una sucursal dominicana compatible." }, { status: 400 });
   const rawSelections = Array.isArray(body.seatSelections) ? body.seatSelections as { seatId?: unknown; ticketTypeId?: unknown }[] : (body.seatIds as unknown[]).map(seatId => ({ seatId, ticketTypeId: null }));
-  const validSelections = rawSelections.filter(item => typeof item.seatId === "string" && item.seatId.length > 0);
-  const seatIds = [...new Set(validSelections.map(item => item.seatId as string))];
-  if (!seatIds.length || seatIds.length > 10 || validSelections.length !== seatIds.length) {
-    return NextResponse.json({ error: "Selecciona entre 1 y 10 asientos." }, { status: 400 });
+  const validSelections = rawSelections.filter(item =>
+    typeof item.seatId === "string" && item.seatId.trim().length > 0 &&
+    (item.ticketTypeId === null || item.ticketTypeId === undefined || (typeof item.ticketTypeId === "string" && item.ticketTypeId.trim().length > 0))
+  );
+  const seatIds = [...new Set(validSelections.map(item => (item.seatId as string).trim()))];
+  const hasMissingTicketType = Array.isArray(body.seatSelections) && validSelections.some(item => typeof item.ticketTypeId !== "string");
+  if (!seatIds.length || seatIds.length > 10 || validSelections.length !== rawSelections.length || validSelections.length !== seatIds.length || hasMissingTicketType) {
+    return NextResponse.json({ error: "Selecciona entre 1 y 10 asientos únicos y asigna un tipo de entrada a cada uno." }, { status: 400 });
   }
 
   const seatMapUrl = `https://rd.caribbeancinemas.com/${showing.cinema.id}/checkout/seats/${showing.showingId}/`;
