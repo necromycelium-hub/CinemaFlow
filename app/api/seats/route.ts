@@ -9,7 +9,7 @@ function parseShowingRoute(raw: string) {
   const url = new URL(safeUrl);
   const match = url.pathname.match(/^\/([^/]+)\/checkout\/showing\/([^/]+)\/(\d+)\/?$/);
   if (!match) return null;
-  return { cinemaSlug: match[1], movieSlug: match[2], showingId: match[3] };
+  return { cinemaSlug: match[1], movieSlug: match[2], showingId: match[3], bookingUrl: safeUrl };
 }
 
 export async function GET(request: NextRequest) {
