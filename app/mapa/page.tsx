@@ -8,6 +8,7 @@ import { ArrowLeft, Check, ExternalLink, Minus, Plus, RefreshCw } from "lucide-r
 type Seat = { id:string; label:string; status:"available"|"unavailable"|"reserved"|"broken"|"house"|"aisle"; kind?:string; distanceMeters?:number|null };
 type SeatMapData = { rows:{label:string;distanceRow?:number|null;seats:Seat[]}[]; screenLabel?:string; updatedAt:string; source:string; totalSeats?:number; availableSeats?:number; chartName?:string };
 type Context = { bookingUrl:string; movie?:string; cinema?:string; time?:string };
+type TicketOption = { id:string; name:string };
 
 export default function SeatMapPage(){
   const router=useRouter();
@@ -20,6 +21,10 @@ export default function SeatMapPage(){
   const [refreshing,setRefreshing]=useState(false);
   const [refreshNotice,setRefreshNotice]=useState("");
   const [handoffLoading,setHandoffLoading]=useState(false);
+  const [ticketChoices,setTicketChoices]=useState<Record<string,string>>({});
+  const [ticketOptions,setTicketOptions]=useState<TicketOption[]>([]);
+  const [pendingSeat,setPendingSeat]=useState<Seat|null>(null);
+  const [optionsLoading,setOptionsLoading]=useState(false);
 
   useEffect(()=>{
     try {
@@ -29,6 +34,8 @@ export default function SeatMapPage(){
       if(ctx) setContext(JSON.parse(ctx));
       const picks=sessionStorage.getItem("cinemaflow:selected");
       if(picks) setSelected(JSON.parse(picks));
+      const choices=sessionStorage.getItem("cinemaflow:ticket-choices");
+      if(choices) setTicketChoices(JSON.parse(choices));
     } catch { setError("No pudimos recuperar este mapa. Vuelve a seleccionar la función."); }
   },[]);
 
@@ -50,18 +57,34 @@ export default function SeatMapPage(){
     return map.rows.filter(row=>row.distanceRow!==null&&row.distanceRow!==undefined&&row.distanceRow>=lower&&row.distanceRow<=upper);
   },[map,section,physicalRowCount]);
 
-  const toggle=(seat:Seat)=>{
-    if(seat.status!=="available") return;
+  const toggle=async(seat:Seat)=>{
+    if(seat.status!=="available"||optionsLoading) return;
     if(selected.includes(seat.id)){
       const next=selected.filter(id=>id!==seat.id);
-      setSelected(next);
+      const choices={...ticketChoices};delete choices[seat.id];
+      setSelected(next);setTicketChoices(choices);
       sessionStorage.setItem("cinemaflow:selected",JSON.stringify(next));
+      sessionStorage.setItem("cinemaflow:ticket-choices",JSON.stringify(choices));
       return;
     }
+    if(!context?.bookingUrl)return;
     if(selected.length>=10){setError("Puedes seleccionar hasta 10 asientos por compra.");return;}
-    const next=[...selected,seat.id];
-    setSelected(next);
+    if(ticketOptions.length){setPendingSeat(seat);return;}
+    setOptionsLoading(true);setError("");
+    try{
+      const response=await fetch(`/api/seats/handoff?bookingUrl=${encodeURIComponent(context.bookingUrl)}`,{cache:"no-store"});
+      const result=await response.json();
+      if(!response.ok||!Array.isArray(result.ticketTypes)||!result.ticketTypes.length)throw new Error(result.error||"Caribbean no devolvió los tipos de entrada.");
+      setTicketOptions(result.ticketTypes);setPendingSeat(seat);
+    }catch(e){setError(e instanceof Error?e.message:"No se pudieron cargar las tarifas de Caribbean.");}
+    finally{setOptionsLoading(false);}
+  };
+  const addPendingTicket=(ticketTypeId:string)=>{
+    if(!pendingSeat)return;
+    const next=[...selected,pendingSeat.id];const choices={...ticketChoices,[pendingSeat.id]:ticketTypeId};
+    setSelected(next);setTicketChoices(choices);setPendingSeat(null);
     sessionStorage.setItem("cinemaflow:selected",JSON.stringify(next));
+    sessionStorage.setItem("cinemaflow:ticket-choices",JSON.stringify(choices));
   };
 
   const refresh=async()=>{
@@ -84,6 +107,7 @@ export default function SeatMapPage(){
 
   const continueToCaribbean=async()=>{
     if(!context?.bookingUrl||!selected.length||handoffLoading) return;
+    if(selected.some(seatId=>!ticketChoices[seatId])){setError("Asigna un tipo de entrada a cada asiento antes de continuar.");return;}
     const officialWindow=window.open("about:blank","_blank");
     if(!officialWindow){setError("Permite las ventanas emergentes para continuar a Caribbean.");return;}
     setHandoffLoading(true);setError("");setRefreshNotice("");
@@ -91,14 +115,16 @@ export default function SeatMapPage(){
       const response=await fetch("/api/seats/handoff",{
         method:"POST",
         headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({bookingUrl:context.bookingUrl,seatIds:selected}),
+        body:JSON.stringify({bookingUrl:context.bookingUrl,seatSelections:selected.map(seatId=>({seatId,ticketTypeId:ticketChoices[seatId]}))}),
       });
       const result=await response.json();
-      if(!response.ok) throw new Error(result.error||"No se pudo validar la selección.");
-      if(!result.checkoutUrl) throw new Error("Caribbean no devolvió el checkout oficial.");
+      if(!response.ok) throw new Error(result.error||"No se pudo transferir la selección a Caribbean.");
+      if(!result.checkoutUrl||!result.ticketId||!Array.isArray(result.tickets)||result.tickets.length!==selected.length||String(result.ticketId)!==String(result.tickets[0]?.id)) throw new Error("Caribbean no confirmó todos los tickets y su identificador de checkout; no abriremos un checkout incompleto.");
+      sessionStorage.removeItem("cinemaflow:selected");
+      sessionStorage.removeItem("cinemaflow:ticket-choices");
       officialWindow.location.href=result.checkoutUrl;
-      setRefreshNotice(result.message||"Abriendo Caribbean Cinemas. Selecciona y confirma allí tus asientos.");
-    }catch(e){officialWindow.close();setError(e instanceof Error?e.message:"No se pudo abrir Caribbean.");}
+      setRefreshNotice(`Caribbean confirmó ${result.tickets.length} ticket(s): ${result.tickets.map((ticket:{seatName:string})=>ticket.seatName).join(" · ")}. Continúa en el checkout oficial.`);
+    }catch(e){officialWindow.close();setError(e instanceof Error?e.message:"No se pudo preparar la salida a Caribbean.");}
     finally{setHandoffLoading(false);}
   };
 
@@ -154,11 +180,12 @@ export default function SeatMapPage(){
         <p className="map-distance-note">La fuente oficial publica la distribución y el orden de las filas, pero no las dimensiones físicas de la sala ni la distancia en metros entre pantalla y asientos. Por eso no mostramos metros inventados. Si conseguimos un plano acotado o medidas verificables, podremos calibrar la distancia real.</p>
       </section>
 
+      {pendingSeat&&<div className="map-ticket-overlay" role="dialog" aria-modal="true" aria-label="Seleccionar tipo de entrada"><div className="map-ticket-dialog"><button className="map-ticket-close" onClick={()=>setPendingSeat(null)} aria-label="Cerrar">×</button><span className="map-kicker">ASIENTO {pendingSeat.label}</span><h2>Elige tu entrada</h2><p>Selecciona el tipo de boleto para este asiento.</p><div className="map-ticket-options">{ticketOptions.map(option=><button key={option.id} className="map-ticket-option" onClick={()=>addPendingTicket(option.id)}><span>{option.name}</span><strong>Añadir <Check size={15}/></strong></button>)}</div></div></div>}
       <section className="map-bottom">
-        <div className="map-picked"><div className="map-check"><Check size={16}/></div><div><strong>{selected.length?selected.length+" asiento(s) seleccionado(s)":"Selecciona tus asientos"}</strong><span>{selected.length?selectedDetails.map(seat=>seat.label).filter(Boolean).join(" · ")||"Asientos seleccionados":"Confirma los asientos nuevamente en Caribbean Cinemas."}</span></div></div>
+        <div className="map-picked"><div className="map-check"><Check size={16}/></div><div><strong>{selected.length?selected.length+" asiento(s) seleccionado(s)":"Selecciona tus asientos"}</strong><span>{selected.length?selectedDetails.map(seat=>seat.label).filter(Boolean).join(" · ")||"Asientos seleccionados":"Los asientos se confirman en la plataforma oficial."}</span></div></div>
         <button className="map-continue" onClick={continueToCaribbean} disabled={!selected.length||handoffLoading}>{handoffLoading?<><RefreshCw size={15} className="spin"/> Verificando…</>:<>Continuar con {selected.length||""} asiento(s) <ExternalLink size={15}/></>}</button>
       </section>
-      <p className="map-disclaimer">CinemaFlow muestra disponibilidad y valida tu selección. La selección definitiva de asientos, las boletas y el pago se confirman exclusivamente en Caribbean Cinemas. Consulta: {new Date(map.updatedAt).toLocaleString("es-DO")} · {map.source}.</p>
+      <p className="map-disclaimer">CinemaFlow valida la disponibilidad y crea tickets de invitado en Caribbean con los asientos seleccionados. La confirmación final y el pago ocurren exclusivamente en el checkout oficial. Consulta: {new Date(map.updatedAt).toLocaleString("es-DO")} · {map.source}.</p>
     </>}
   </main>;
 }
