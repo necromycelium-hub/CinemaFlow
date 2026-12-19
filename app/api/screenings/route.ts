@@ -1,44 +1,29 @@
 import { NextRequest, NextResponse } from "next/server";
-import { amodb, CinemaDataError, officialBookingUrl, type MovieAtCinema } from "@/lib/amodb";
+import { fetchCinemaShowtimes, findCinema, CaribbeanSourceError } from "@/lib/caribbean";
 
 export async function GET(request: NextRequest) {
   const cinemaId = request.nextUrl.searchParams.get("cinemaId");
   const date = request.nextUrl.searchParams.get("date");
-  if (!cinemaId || !/^\d+$/.test(cinemaId)) {
-    return NextResponse.json({ error: "A valid cinemaId is required." }, { status: 400 });
+  if (!cinemaId || !findCinema(cinemaId)) {
+    return NextResponse.json({ error: "Select a valid Caribbean Cinemas location." }, { status: 400 });
   }
-  if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     return NextResponse.json({ error: "date must use YYYY-MM-DD." }, { status: 400 });
   }
   try {
-    const params = new URLSearchParams({ language: "es" });
-    if (date) params.set("date", date);
-    const data = await amodb<{ id: number; cinema: unknown; results: MovieAtCinema[] }>(
-      `/cinema/${cinemaId}/showtimes?${params.toString()}`, 1800
-    );
-    const movies = data.results.map(movie => ({
-      id: movie.id,
-      title: movie.title,
-      listedTitle: movie.listed_title,
-      posterPath: movie.poster_path,
-      releaseDate: movie.release_date,
-      rating: movie.vote_average,
-      showtimes: movie.showtimes.map(show => ({
-        ...show,
-        bookingUrl: officialBookingUrl(show.booking_url, null),
-        localStart: show.start,
-      })),
-    }));
+    const cinema = findCinema(cinemaId)!;
+    const movies = await fetchCinemaShowtimes(cinema, date);
     return NextResponse.json({
-      source: "amodb",
-      cinemaId: data.id,
-      cinema: data.cinema,
-      movies,
+      source: "Caribbean Cinemas public website",
+      cinemaId, cinema: cinema.name, date, movies,
       fetchedAt: new Date().toISOString(),
-      freshness: "Provider data cached for up to 30 minutes.",
-    }, { headers: { "Cache-Control": "public, s-maxage=1800, stale-while-revalidate=300" } });
+      freshness: "Public cinema page cached for up to 15 minutes.",
+    }, { headers: { "Cache-Control": "public, s-maxage=900, stale-while-revalidate=300" } });
   } catch (error) {
-    const status = error instanceof CinemaDataError ? error.status : 502;
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Showtimes unavailable", source: "amodb" }, { status });
+    const status = error instanceof CaribbeanSourceError ? error.status : 502;
+    return NextResponse.json({
+      error: error instanceof Error ? error.message : "Caribbean Cinemas showtimes unavailable",
+      source: "Caribbean Cinemas public website",
+    }, { status });
   }
 }
