@@ -25,10 +25,22 @@ const SCHEMA_PROBE = `
   }
 `;
 
-const unwrap = (type: any): string => {
+type GraphQLTypeRef = { kind?: string; name?: string | null; ofType?: GraphQLTypeRef | null };
+type SchemaField = { name: string; args?: { name: string; type: GraphQLTypeRef }[]; type?: GraphQLTypeRef };
+type SchemaPayload = {
+  data?: {
+    __schema?: {
+      queryType?: { fields: SchemaField[] };
+      mutationType?: { name: string; fields: SchemaField[] } | null;
+    };
+  };
+  errors?: { message?: string }[];
+};
+
+const unwrap = (type: GraphQLTypeRef | null | undefined): string => {
   if (!type) return "unknown";
   if (type.name) return type.name;
-  return type.kind + (type.ofType ? "<" + unwrap(type.ofType) + ">" : "");
+  return (type.kind ?? "unknown") + (type.ofType ? "<" + unwrap(type.ofType) + ">" : "");
 };
 
 export async function GET(request: NextRequest) {
@@ -58,29 +70,29 @@ export async function GET(request: NextRequest) {
       cache: "no-store",
       signal: AbortSignal.timeout(12000),
     });
-    const payload = await response.json();
+    const payload = await response.json() as SchemaPayload;
     if (!response.ok || payload.errors?.length || !payload.data?.__schema) {
       return NextResponse.json({
         provider: "caribbean-rd-graphql-introspection",
         status: "introspection_unavailable",
         httpStatus: response.status,
-        errors: payload.errors?.map((error: { message?: string }) => error.message || "GraphQL error") ?? [],
+        errors: payload.errors?.map(error => error.message || "GraphQL error") ?? [],
         note: "The official service did not expose schema introspection. No selection or checkout mutation was attempted.",
       }, { status: 200, headers: { "Cache-Control": "no-store" } });
     }
 
     const schema = payload.data.__schema;
-    const relevant = (field: any) => /seat|order|ticket|reservation|booking|cart|checkout|payment|showing/i.test(field.name);
-    const queryFields = (schema.queryType?.fields ?? []).filter(relevant).map((field: any) => ({
+    const relevant = (field: SchemaField) => /seat|order|ticket|reservation|booking|cart|checkout|payment|showing/i.test(field.name);
+    const queryFields = (schema.queryType?.fields ?? []).filter(relevant).map(field => ({
       name: field.name,
-      args: (field.args ?? []).map((arg: any) => ({ name: arg.name, type: unwrap(arg.type) })),
+      args: (field.args ?? []).map(arg => ({ name: arg.name, type: unwrap(arg.type) })),
     }));
-    const mutations = (schema.mutationType?.fields ?? []).map((field: any) => ({
+    const mutations = (schema.mutationType?.fields ?? []).map(field => ({
       name: field.name,
-      args: (field.args ?? []).map((arg: any) => ({ name: arg.name, type: unwrap(arg.type) })),
+      args: (field.args ?? []).map(arg => ({ name: arg.name, type: unwrap(arg.type) })),
       returns: unwrap(field.type),
     }));
-    const relevantMutations = mutations.filter((field: any) => relevant(field));
+    const relevantMutations = mutations.filter(relevant);
     return NextResponse.json({
       provider: "caribbean-rd-graphql-introspection",
       status: "schema_available",
