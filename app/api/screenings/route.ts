@@ -4,6 +4,7 @@ import { fetchCinemaShowtimes, findCinema, CaribbeanSourceError } from "@/lib/ca
 export async function GET(request: NextRequest) {
   const cinemaId = request.nextUrl.searchParams.get("cinemaId");
   const date = request.nextUrl.searchParams.get("date");
+  const forceRefresh = request.nextUrl.searchParams.get("refresh") === "1";
   if (!cinemaId || !findCinema(cinemaId)) {
     return NextResponse.json({ error: "Select a valid Caribbean Cinemas location." }, { status: 400 });
   }
@@ -12,13 +13,13 @@ export async function GET(request: NextRequest) {
   }
   try {
     const cinema = findCinema(cinemaId)!;
-    const movies = await fetchCinemaShowtimes(cinema, date);
+    const movies = await fetchCinemaShowtimes(cinema, date, forceRefresh);
     return NextResponse.json({
       source: "Caribbean Cinemas public website",
       cinemaId, cinema: cinema.name, date, movies,
       fetchedAt: new Date().toISOString(),
       freshness: "Public cinema page cached for up to 15 minutes.",
-    }, { headers: { "Cache-Control": "public, s-maxage=900, stale-while-revalidate=300" } });
+    }, { headers: { "Cache-Control": forceRefresh ? "no-store" : "public, s-maxage=900, stale-while-revalidate=300" } });
   } catch (error) {
     const status = error instanceof CaribbeanSourceError ? error.status : 502;
     return NextResponse.json({
