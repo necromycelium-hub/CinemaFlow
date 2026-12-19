@@ -60,6 +60,8 @@ const officialSeatMapUrl = (showingUrl: string) => {
 export default function Home() {
   const [cinemas, setCinemas] = useState<Cinema[]>([]);
   const [movies, setMovies] = useState<Movie[]>([]);
+  const [catalogInfo, setCatalogInfo] = useState<{ cinemasRead?: number; cinemasTotal?: number; fetchedAt?: string } | null>(null);
+  const [catalogRefresh, setCatalogRefresh] = useState(0);
   const [screenings, setScreenings] = useState<CinemaMovie[]>([]);
   const [cinemaId, setCinemaId] = useState("");
   const [date, setDate] = useState(dateToday);
@@ -143,10 +145,15 @@ export default function Home() {
     let active = true;
     fetch(`/api/movies?date=${encodeURIComponent(date)}`)
       .then(async r => { const d = await r.json(); if (!r.ok) throw new Error(d.error || "No se pudo cargar la cartelera."); return d; })
-      .then(data => { if (active) setMovies(data.movies || []); })
+      .then(data => {
+        if (!active) return;
+        setMovies(data.movies || []);
+        setCatalogInfo({ cinemasRead: data.cinemasRead, cinemasTotal: data.cinemasTotal, fetchedAt: data.fetchedAt });
+        setError("");
+      })
       .catch(e => { if (active) setError(e instanceof Error ? e.message : "No se pudo conectar con la cartelera."); });
     return () => { active = false; };
-  }, [date]);
+  }, [date, catalogRefresh]);
 
   useEffect(() => {
     if (!cinemaId) return;
@@ -211,9 +218,10 @@ export default function Home() {
         </section>
 
         <section className="section" id="cartelera">
-          <div className="section-head"><div><div className="kicker">Cartelera dominicana</div><h2>Ahora en pantalla</h2><div className="subtle">{selectedCinema?.name || "Selecciona un cine"} · {date}</div></div><span className="text-link"><RefreshCw size={13}/> Actualización automática</span></div>
+          <div className="section-head"><div><div className="kicker">Cartelera dominicana</div><h2>Ahora en pantalla</h2><div className="subtle">{selectedCinema?.name || "Selecciona un cine"} · {date}</div></div><button className="text-link" onClick={() => setCatalogRefresh(value => value + 1)} disabled={loading}><RefreshCw size={13}/> Actualizar cartelera</button></div>
           {error && <div className="api-state error"><strong>No pudimos conectar con la fuente de cartelera.</strong><span>{error}</span><small>La aplicación no sustituye los datos reales por películas u horarios inventados.</small></div>}
           {loading && <div className="api-state"><RefreshCw className="spin" size={18}/> Cargando cartelera y cines…</div>}
+          {!loading && !error && catalogInfo && <div className="subtle catalog-source-note">Fuente: Caribbean Cinemas · {catalogInfo.cinemasRead ?? "—"}/{catalogInfo.cinemasTotal ?? "—"} cines consultados{catalogInfo.fetchedAt ? ` · Consulta ${new Date(catalogInfo.fetchedAt).toLocaleTimeString("es-DO", { hour: "2-digit", minute: "2-digit" })}` : ""} · caché pública de hasta 15 min</div>}
           {!loading && !error && <div className="movie-toolbar"><span>{filteredMovies.length} películas encontradas</span><span>{showtimeLoading ? "Consultando funciones…" : screenings.length ? `${screenings.reduce((n,m)=>n+m.showtimes.length,0)} funciones para este cine` : "Sin funciones publicadas para esta fecha"}</span><button className={`watch-filter ${showFavorites?"active":""}`} onClick={()=>setShowFavorites(value=>!value)}><Heart size={12} fill={showFavorites?"currentColor":"none"}/> {showFavorites?"Ver toda la cartelera":"Mi lista"} · {favorites.length}</button></div>}
           {showtimeError && <div className="api-state error"><span>{showtimeError}</span></div>}
           {!loading && !error && <div className="movie-grid">
