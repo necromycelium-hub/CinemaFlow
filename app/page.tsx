@@ -4,23 +4,18 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, CalendarDays, Clapperboard, MapPin, Search, Star, Ticket, ExternalLink, RefreshCw } from "lucide-react";
 
 type Cinema = {
-  id: number; name: string; city?: string | null; address?: string | null;
-  url?: string | null; showtime_count?: number;
+  id: string; name: string; city?: string | null; url?: string | null;
 };
 type Movie = {
-  id: number; title: string; original_title?: string; overview?: string;
-  poster_path?: string | null; backdrop_path?: string | null; release_date?: string;
-  vote_average?: number; genre_ids?: number[]; original_language?: string;
+  id: string; title: string; poster_path?: string | null; release_date?: string;
+  vote_average?: number; original_language?: string;
+  showtimeCount?: number; cinemaCount?: number;
 };
 type Showtime = {
-  date: string; start: string; end?: string | null; auditorium?: string | null;
-  formats?: string[]; audio?: string | null; subtitles?: string | null;
-  language?: string | null; price?: number | null; currency?: string | null;
-  sold_out?: boolean; bookingUrl?: string | null;
+  date: string; start: string; bookingUrl: string; movieTitle: string;
 };
 type CinemaMovie = {
-  id: number | null; title: string; listedTitle: string; posterPath?: string | null;
-  releaseDate?: string | null; rating?: number | null; showtimes: Showtime[];
+  id: string; title: string; showtimes: Showtime[];
 };
 
 const OFFICIAL_CINEMA = "https://rd.caribbeancinemas.com/";
@@ -160,14 +155,14 @@ export default function Home() {
                 <button className="movie-pick" onClick={()=>setSelectedMovie(isOpen?null:movie.id)} aria-expanded={isOpen}>
                   <div className="poster" style={poster?{backgroundImage:`url("${poster}")`}:undefined}>
                     <div className="poster-top">{movie.vote_average ? <span className="rating"><Star size={10} fill="currentColor"/>{movie.vote_average.toFixed(1)}</span> : null}</div>
-                    <div className="poster-bottom"><small>{movie.release_date || (movie.cinemaCount ? `${movie.cinemaCount} cines · ${movie.showtimeCount || 0} funciones` : "En cartelera")}</small><strong>{movie.title}</strong></div>
+                    <div className="poster-bottom"><small>{movie.cinemaCount ? `${movie.cinemaCount} cines · ${movie.showtimeCount || 0} funciones` : "En cartelera"}</small><strong>{movie.title}</strong></div>
                   </div>
                   <div className="movie-meta"><span>{movie.original_language?.toUpperCase() || "CARIBBEAN"}</span><span>{isOpen?"Ocultar funciones":"Ver funciones"} <ArrowRight size={11}/></span></div>
                 </button>
                 {isOpen && <div className="showtime-panel">
                   {showtimeLoading ? <span className="subtle">Cargando funciones…</span> :
                     cinemaMovie?.showtimes?.length ? cinemaMovie.showtimes.map((show,i)=><div className="showtime-row" key={`${show.start}-${i}`}>
-                      <div><strong>{timeLabel(show.start)}</strong><small>{[show.auditorium, ...(show.formats||[]), show.audio, show.subtitles].filter(Boolean).join(" · ") || "Detalles en Caribbean"}</small><small>{moneyLabel(show.price,show.currency)}</small></div>
+                      <div><strong>{timeLabel(show.start)}</strong><small>{[show.auditorium, ...(show.formats||[]), show.audio, show.subtitles].filter(Boolean).join(" · ") || "Detalles en Caribbean"}</small><small>{moneyLabel()}</small></div>
                       <button className="buy-btn" onClick={()=>openOfficial(show.bookingUrl)} disabled={show.sold_out}>{show.sold_out?"Agotada":"Comprar"} <ExternalLink size={12}/></button>
                     </div>) : <div className="no-showtimes">No encontramos funciones publicadas para esta película, cine y fecha. <a href={OFFICIAL_CINEMA} target="_blank" rel="noreferrer">Ver en Caribbean <ExternalLink size={11}/></a></div>}
                 </div>}
