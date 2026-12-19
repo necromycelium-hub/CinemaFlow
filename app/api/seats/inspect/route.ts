@@ -164,6 +164,18 @@ export async function GET(request: NextRequest) {
         ];
         return patterns.flatMap(pattern => [...source.matchAll(pattern)].map(match => entry.page + " [inline " + (index + 1) + "]: " + match[0].slice(0, 220)));
       })).slice(0, 100);
+    const inlineScriptInventory = scriptEntries
+      .filter(entry => !entry.src && entry.inline.trim())
+      .slice(0, 20)
+      .map((entry, index) => {
+        const source = entry.inline.replace(/\\s+/g, " ").trim();
+        const terms = /graphql|seat|showing|checkout|availability|reservation|fetch\\(|XMLHttpRequest|application\\/json|__NEXT_DATA__|apollo|csrf/gi;
+        const matches = unique([...source.matchAll(terms)].map(match => {
+          const start = Math.max(0, (match.index ?? 0) - 180);
+          return source.slice(start, Math.min(source.length, (match.index ?? 0) + 360));
+        })).slice(0, 12);
+        return { page: entry.page, index: index + 1, bytes: entry.inline.length, type: entry.attributes.match(/\\btype=["']([^"']+)["']/i)?.[1] ?? "classic", matches };
+      });
     const assetResults = await Promise.all(scriptUrls.map(async assetUrl => {
       try {
         const asset = await fetch(assetUrl, {
@@ -220,6 +232,7 @@ export async function GET(request: NextRequest) {
       relevantLinks,
       htmlSignals,
       inlineScriptFindings,
+      inlineScriptInventory,
       scriptFindings: assetResults,
       inspectedAt: new Date().toISOString(),
       note: "Protocol discovery only. First-party Caribbean JavaScript assets are inspected, including approved CDN subdomains; third-party trackers are listed by host but not fetched. No seat availability is inferred.",
