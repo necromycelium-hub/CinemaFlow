@@ -194,6 +194,7 @@ export default function Home() {
                   </div>
                   <div className="movie-meta"><span>{movie.original_language?.toUpperCase() || "CARIBBEAN"}</span><span>{isOpen?"Ocultar funciones":"Ver funciones"} <ArrowRight size={11}/></span></div>
                 </button>
+                <button className={`watch-toggle ${favorites.includes(movie.id)?"saved":""}`} onClick={()=>toggleFavorite(movie.id)} aria-label={favorites.includes(movie.id)?"Quitar de Mi lista":"Guardar en Mi lista"}><Heart size={13} fill={favorites.includes(movie.id)?"currentColor":"none"}/> {favorites.includes(movie.id)?"Guardada":"Guardar en Mi lista"}</button>
                 {isOpen && <div className="showtime-panel">
                   {showtimeLoading ? <span className="subtle">Cargando funciones…</span> :
                     cinemaMovie?.showtimes?.length ? cinemaMovie.showtimes.map((show,i)=><div className="showtime-row" key={`${show.start}-${i}`}>
