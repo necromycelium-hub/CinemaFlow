@@ -90,6 +90,7 @@ export async function GET(request: NextRequest) {
     const directSeatPage = isSeatPage
       ? await fetchPage(sourceUrl, listing.finalUrl.toString(), cookieHeader)
       : null;
+    const seatProbe = directSeatPage ?? seatCandidate ?? showing;
 
     if (listing.finalUrl.hostname !== "rd.caribbeancinemas.com" || showing.finalUrl.hostname !== "rd.caribbeancinemas.com" || (seatCandidate && seatCandidate.finalUrl.hostname !== "rd.caribbeancinemas.com") || (directSeatPage && directSeatPage.finalUrl.hostname !== "rd.caribbeancinemas.com")) {
       return NextResponse.json({ error: "The source redirected outside the Dominican Republic site." }, { status: 502 });
@@ -162,7 +163,8 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({
       provider: "caribbean-rd-discovery",
-      status: showing.response.ok ? "source_reached" : "source_http_error",
+      status: seatProbe.response.ok ? "source_reached" : "source_http_error",
+      seatProbe: pageSummary("seat-probe", seatProbe.finalUrl, seatProbe),
       listing: pageSummary("listing", listingUrl, listing),
       showing: isShowing ? pageSummary("showing", sourceUrl, showing) : null,
       showingRedirectedToHomepage: isShowing && showing.finalUrl.pathname === "/",
@@ -178,7 +180,7 @@ export async function GET(request: NextRequest) {
       scriptFindings: assetResults,
       inspectedAt: new Date().toISOString(),
       note: "Protocol discovery only. Both schedule and showing pages are inspected; no seat availability is inferred.",
-    }, { status: showing.response.ok ? 200 : 502, headers: { "Cache-Control": "no-store" } });
+    }, { status: seatProbe.response.ok ? 200 : 502, headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return NextResponse.json({
       provider: "caribbean-rd-discovery",
