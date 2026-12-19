@@ -20,9 +20,13 @@ type CinemaMovie = {
 
 const OFFICIAL_CINEMA = "https://rd.caribbeancinemas.com/";
 const posterUrl = (path?: string | null) => path || "";
-const dateToday = () => new Intl.DateTimeFormat("en-CA", {
-  timeZone: "America/Santo_Domingo", year: "numeric", month: "2-digit", day: "2-digit",
-}).format(new Date());
+const dateToday = () => {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Santo_Domingo", year: "numeric", month: "2-digit", day: "2-digit",
+  }).formatToParts(new Date());
+  const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  return `${values.year}-${values.month}-${values.day}`;
+};
 const timeLabel = (value: string) => value;
 const normalizeTitle = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 const moneyLabel = () => "Precio y disponibilidad en Caribbean";
