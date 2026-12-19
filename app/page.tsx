@@ -82,6 +82,8 @@ export default function Home() {
   const [chosenSeats, setChosenSeats] = useState<string[]>([]);
   const [favorites, setFavorites] = useState<string[]>([]);
   const [showFavorites, setShowFavorites] = useState(false);
+  const [availabilityByShowtime, setAvailabilityByShowtime] = useState<Record<string, { available: number; total: number; updatedAt: string } | null>>({});
+  const [availabilityLoading, setAvailabilityLoading] = useState<string[]>([]);
 
   useEffect(() => {
     try { setFavorites(JSON.parse(localStorage.getItem("cinemaflow:favorites") || "[]")); } catch { setFavorites([]); }
@@ -93,6 +95,24 @@ export default function Home() {
       localStorage.setItem("cinemaflow:favorites", JSON.stringify(next));
       return next;
     });
+  };
+
+  const loadShowtimeAvailability = async (showtimes: Showtime[]) => {
+    const pending = showtimes.filter(show => !(show.bookingUrl in availabilityByShowtime));
+    if (!pending.length) return;
+    setAvailabilityLoading(current => [...current, ...pending.map(show => show.bookingUrl)]);
+    await Promise.all(pending.map(async show => {
+      try {
+        const response = await fetch(`/api/seats?bookingUrl=${encodeURIComponent(show.bookingUrl)}`, { cache: "no-store" });
+        const data = await response.json();
+        if (!response.ok || data.status !== "live" || typeof data.availableSeats !== "number" || typeof data.totalSeats !== "number") throw new Error("unverified");
+        setAvailabilityByShowtime(current => ({ ...current, [show.bookingUrl]: { available: data.availableSeats, total: data.totalSeats, updatedAt: data.updatedAt } }));
+      } catch {
+        setAvailabilityByShowtime(current => ({ ...current, [show.bookingUrl]: null }));
+      } finally {
+        setAvailabilityLoading(current => current.filter(url => url !== show.bookingUrl));
+      }
+    }));
   };
 
   const loadSeatMap = async (bookingUrl: string, details?: { movie?: string; cinema?: string; time?: string }) => {
@@ -245,7 +265,7 @@ export default function Home() {
               const isOpen = selectedMovie === movie.id;
               const poster = posterUrl(movie.poster_path);
               return <article className={`movie-card live-movie ${isOpen?"expanded":""}`} key={movie.id}>
-                <button className="movie-pick" onClick={()=>setSelectedMovie(isOpen?null:movie.id)} aria-expanded={isOpen}>
+                <button className="movie-pick" onClick={()=>{setSelectedMovie(isOpen?null:movie.id);if(!isOpen&&cinemaMovie?.showtimes?.length)void loadShowtimeAvailability(cinemaMovie.showtimes);}} aria-expanded={isOpen}>
                   <div className="poster" style={poster?{backgroundImage:`url("${poster}")`}:undefined}>
                     <div className="poster-top">{movie.vote_average ? <span className="rating"><Star size={10} fill="currentColor"/>{movie.vote_average.toFixed(1)}</span> : null}</div>
                     <div className="poster-bottom"><small>{movie.cinemaCount ? `${movie.cinemaCount} cines · ${movie.showtimeCount || 0} funciones` : "En cartelera"}</small><strong>{movie.title}</strong></div>
@@ -256,7 +276,7 @@ export default function Home() {
                 {isOpen && <div className="showtime-panel">
                   {showtimeLoading ? <span className="subtle">Cargando funciones…</span> :
                     cinemaMovie?.showtimes?.length ? cinemaMovie.showtimes.map((show,i)=><div className="showtime-row" key={`${show.start}-${i}`}>
-                      <div><strong>{timeLabel(show.start)}</strong><small>Horario publicado por Caribbean Cinemas</small><small>{moneyLabel()}</small><span className="seat-status"><Armchair size={12}/> Asientos: consultar en Caribbean</span></div>
+                      <div><strong>{timeLabel(show.start)}</strong><small>Horario publicado por Caribbean Cinemas</small><small>{moneyLabel()}</small>{availabilityLoading.includes(show.bookingUrl)?<span className="seat-status"><RefreshCw size={12} className="spin"/> Consultando asientos…</span>:availabilityByShowtime[show.bookingUrl]===null?<span className="seat-status unverified"><Armchair size={12}/> Disponibilidad no confirmada</span>:availabilityByShowtime[show.bookingUrl]?<span className={`seat-status ${availabilityByShowtime[show.bookingUrl]!.available===0?"sold-out":availabilityByShowtime[show.bookingUrl]!.available<=5?"low":""}`}><Armchair size={12}/>{availabilityByShowtime[show.bookingUrl]!.available===0?"Agotado":availabilityByShowtime[show.bookingUrl]!.available<=5?`Quedan ${availabilityByShowtime[show.bookingUrl]!.available} asientos`:`${availabilityByShowtime[show.bookingUrl]!.available} asientos disponibles`}</span>:<span className="seat-status"><Armchair size={12}/> Consultar disponibilidad</span>}</div>
                       <button className="buy-btn" onClick={()=>{void loadSeatMap(show.bookingUrl,{movie:movie.title,cinema:selectedCinema?.name,time:timeLabel(show.start)});}}>Ver mapa <Armchair size={12}/></button>
                     </div>) : <div className="no-showtimes">No encontramos funciones publicadas para esta película, cine y fecha. <a href={OFFICIAL_CINEMA} target="_blank" rel="noreferrer">Ver en Caribbean <ExternalLink size={11}/></a></div>}
                   {seatMapUrl && cinemaMovie?.showtimes.some(item => item.bookingUrl === seatMapUrl) && <div className="seat-explorer">
