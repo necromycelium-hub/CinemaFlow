@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, CalendarDays, Clapperboard, MapPin, Search, Star, Ticket, ExternalLink, RefreshCw } from "lucide-react";
+import { ArrowRight, Armchair, CalendarDays, Clapperboard, MapPin, Search, Star, Ticket, ExternalLink, RefreshCw } from "lucide-react";
 
 type Cinema = {
   id: string; name: string; city?: string | null; address?: string | null; url?: string | null;
@@ -153,8 +153,8 @@ export default function Home() {
                 {isOpen && <div className="showtime-panel">
                   {showtimeLoading ? <span className="subtle">Cargando funciones…</span> :
                     cinemaMovie?.showtimes?.length ? cinemaMovie.showtimes.map((show,i)=><div className="showtime-row" key={`${show.start}-${i}`}>
-                      <div><strong>{timeLabel(show.start)}</strong><small>Horario publicado por Caribbean Cinemas</small><small>{moneyLabel()}</small></div>
-                      <button className="buy-btn" onClick={()=>openOfficial(show.bookingUrl)}>Comprar <ExternalLink size={12}/></button>
+                      <div><strong>{timeLabel(show.start)}</strong><small>Horario publicado por Caribbean Cinemas</small><small>{moneyLabel()}</small><span className="seat-status"><Armchair size={12}/> Asientos: consultar en Caribbean</span></div>
+                      <button className="buy-btn" onClick={()=>openOfficial(show.bookingUrl)}>Ver asientos <ExternalLink size={12}/></button>
                     </div>) : <div className="no-showtimes">No encontramos funciones publicadas para esta película, cine y fecha. <a href={OFFICIAL_CINEMA} target="_blank" rel="noreferrer">Ver en Caribbean <ExternalLink size={11}/></a></div>}
                 </div>}
               </article>;
