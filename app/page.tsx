@@ -34,7 +34,7 @@ const timeLabel = (value: string) => {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat("es-DO", { hour: "numeric", minute: "2-digit", timeZone: "America/Santo_Domingo" }).format(date);
 };
-const normalizeTitle = (value: string) => value.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();\nconst moneyLabel = (amount?: number | null, currency?: string | null) => {
+const normalizeTitle = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();\nconst moneyLabel = (amount?: number | null, currency?: string | null) => {
   if (amount == null) return "Precio en Caribbean";
   return new Intl.NumberFormat("es-DO", { style: "currency", currency: currency || "DOP", maximumFractionDigits: 0 }).format(amount);
 };
