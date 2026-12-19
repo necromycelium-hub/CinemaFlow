@@ -150,11 +150,11 @@ export async function GET(request: NextRequest) {
     const inlineScriptFindings = unique(scriptEntries
       .filter(entry => !entry.src && entry.inline.trim())
       .flatMap((entry, index) => {
-        const source = entry.inline.replace(/\\s+/g, " ");
+        const source = entry.inline.replace(/\s+/g, " ");
         const patterns = [
-          /(?:fetch|axios\\.(?:get|post|put|request)|XMLHttpRequest|admin-ajax|\\.ajax|graphql)[^;]{0,220}/gi,
+          /(?:fetch|axios[.](?:get|post|put|request)|XMLHttpRequest|admin-ajax|[.]ajax|graphql)[^;]{0,220}/gi,
           /(?:ajax_url|rest_url|api_url|endpoint|baseURL|baseUrl|seatMap|seatmap|seat[_-]?status|showingId|showing_id|availability|reservation)[^,;]{0,180}/gi,
-          /(?:wp-admin|admin-ajax\\.php|\\/wp-json\\/|\\/api\\/|\\/ajax\\/)[^\\s\"']{0,160}/gi,
+          /(?:wp-admin|admin-ajax[.]php|wp-json|api|ajax)[^\s"']{0,160}/gi,
         ];
         return patterns.flatMap(pattern => [...source.matchAll(pattern)].map(match => entry.page + " [inline " + (index + 1) + "]: " + match[0].slice(0, 220)));
       })).slice(0, 100);
