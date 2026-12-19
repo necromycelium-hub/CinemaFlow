@@ -1,29 +1,27 @@
 # CinemaFlow integration plan
 
-## Current foundation
-- Next.js application deployed on Vercel.
-- Demo discovery and seat-picker UI.
-- Typed provider contract in `lib/cinema-provider.ts`.
-- Demo-only read APIs for cinemas, showtimes, and seat maps.
-- Initial Supabase schema with row-level security.
+## Implemented foundation
+- Next.js application deployed through the CinemaFlow Vercel project.
+- Server-side AMODB adapter with read-only endpoints for Dominican Republic cinemas, now-playing movies, and cinema-specific showtimes.
+- Provider credentials are read only on the server from `AMODB_KEY`.
+- Catalog and showtime responses are cached; UI has explicit loading and provider-error states and does not replace missing live data with fixtures.
+- Booking handoff accepts only Caribbean Cinemas / CaribbeanPay hostnames.
 
-## Required authorization gates
-1. Obtain written authorization and technical documentation from Caribbean Cinemas.
-2. Confirm permitted endpoints, rate limits, seat-hold expiry, cancellation, checkout return, and webhook contract.
-3. Implement a server-only provider adapter. Store credentials in Vercel environment variables.
-4. Treat checkout handoff as pending until the provider confirms the booking.
-5. Persist only verified booking status and provider reference.
-6. Add idempotency, reconciliation, retries, audit logs, and support escalation.
+## Activation dependency
+Set `AMODB_KEY` as an encrypted Vercel environment variable and redeploy. The key is not currently configured in the project. Do not send it in chat or commit it to Git.
 
-## Not enabled without authorization
-- Scraping private endpoints or reverse engineering authenticated traffic.
-- Capturing or storing card numbers, CVV, or bank credentials.
-- Claiming seats are held or sold from browser-only selections.
-- Presenting fixture schedules, seat maps, or prices as live operator data.
+## Booking boundary
+CinemaFlow is a discovery layer. It does not reserve seats, process payment, issue tickets, or claim a booking is confirmed. Users complete purchases and receive confirmation on Caribbean Cinemas' official platform.
 
-## Production milestones
-- M1: Authorized cinema and movie catalog.
-- M2: Live showtimes and seat-map reads.
-- M3: Official checkout handoff and verified confirmation.
-- M4: Accounts, favorites, booking history, notifications.
-- M5: Accessibility, monitoring, load testing, release checklist.
+## Next validation steps
+1. Verify the provider response shape against real Dominican Republic records.
+2. Test cinema ID, date filtering, timezone formatting, and title matching against live data.
+3. Validate direct booking URLs; retain the official landing-page fallback when no trusted showtime URL exists.
+4. Add automated tests for input validation, URL allowlisting, empty results, provider failures, and stale cache behavior.
+5. Add accounts/favorites only with a dedicated CinemaFlow database, consent, and security review.
+
+## Security boundaries
+- Never expose provider credentials to the client or commit them.
+- Do not capture payment-card data.
+- Do not represent a showtime as available or a booking as confirmed unless the operator supplies that verified status.
+- Keep CinemaFlow storage and credentials separate from Senlie products and infrastructure.
