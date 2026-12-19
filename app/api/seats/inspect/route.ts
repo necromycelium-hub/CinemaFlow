@@ -3,14 +3,17 @@ import { officialBookingUrl } from "@/lib/caribbean";
 
 export const dynamic = "force-dynamic";
 
-function safePath(raw: string, base: URL) {
+function sameOriginUrl(raw: string, base: URL) {
   try {
     const url = new URL(raw, base);
-    if (url.origin !== base.origin) return null;
-    return url.pathname;
+    return url.origin === base.origin ? url : null;
   } catch {
     return null;
   }
+}
+
+function unique<T>(items: T[]) {
+  return [...new Set(items)];
 }
 
 export async function GET(request: NextRequest) {
@@ -27,36 +30,53 @@ export async function GET(request: NextRequest) {
 
   try {
     const response = await fetch(sourceUrl, {
-      headers: {
-        Accept: "text/html,application/xhtml+xml",
-        "User-Agent": "CinemaFlow-Integration-Prototype/0.1 (+https://cinemaflow-senlie.vercel.app)",
-      },
+      headers: { Accept: "text/html,application/xhtml+xml", "User-Agent": "CinemaFlow-Integration-Prototype/0.1 (+https://cinemaflow-senlie.vercel.app)" },
       cache: "no-store",
       redirect: "follow",
       signal: AbortSignal.timeout(12000),
     });
-
     const html = (await response.text()).slice(0, 2_000_000);
     const finalUrl = new URL(response.url || sourceUrl.toString());
     if (finalUrl.hostname !== "rd.caribbeancinemas.com") {
       return NextResponse.json({ error: "The source redirected outside the Dominican Republic site." }, { status: 502 });
     }
 
-    const scriptPaths = [...html.matchAll(/<script\b[^>]*src=["']([^"']+)["'][^>]*>/gi)]
-      .map(match => safePath(match[1], finalUrl))
-      .filter((value): value is string => Boolean(value));
-    const formActions = [...html.matchAll(/<form\b[^>]*action=["']([^"']*)["'][^>]*>/gi)]
-      .map(match => safePath(match[1] || finalUrl.pathname, finalUrl))
-      .filter((value): value is string => Boolean(value));
-    const relevantLinks = [...html.matchAll(/<a\b[^>]*href=["']([^"']+)["'][^>]*>/gi)]
-      .map(match => safePath(match[1], finalUrl))
-      .filter((value): value is string => Boolean(value) && /seat|showing|checkout|ticket/i.test(value as string));
-    const inlineSignals = [...new Set(
-      [...html.matchAll(/(?:__NEXT_DATA__|__NUXT__|application\/ld\+json|seatMap|seatmap|showingId|showing_id|graphql|api\/)[^<]{0,100}/gi)]
-        .map(match => match[0].slice(0, 100))
-    )].slice(0, 30);
-    const title = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]?.replace(/<[^>]+>/g, "").trim() ?? null;
+    const scriptUrls = unique([...html.matchAll(/<script\b[^>]*src=["']([^"']+)["'][^>]*>/gi)]
+      .map(match => sameOriginUrl(match[1], finalUrl)?.toString())
+      .filter((value): value is string => Boolean(value))).slice(0, 12);
+    const formActions = unique([...html.matchAll(/<form\b[^>]*action=["']([^"']*)["'][^>]*>/gi)]
+      .map(match => sameOriginUrl(match[1] || finalUrl.pathname, finalUrl)?.pathname)
+      .filter((value): value is string => Boolean(value)));
+    const relevantLinks = unique([...html.matchAll(/<a\b[^>]*href=["']([^"']+)["'][^>]*>/gi)]
+      .map(match => sameOriginUrl(match[1], finalUrl)?.pathname)
+      .filter((value): value is string => Boolean(value) && /seat|showing|checkout|ticket/i.test(value as string)));
+    const htmlSignals = unique([...html.matchAll(/(?:seatMap|seatmap|showingId|showing_id|graphql|api\/|availability|reservation)[^<]{0,100}/gi)]
+      .map(match => match[0].slice(0, 100))).slice(0, 30);
 
+    const assetResults = await Promise.all(scriptUrls.map(async assetUrl => {
+      try {
+        const asset = await fetch(assetUrl, {
+          headers: { Accept: "application/javascript,text/javascript,*/*", "User-Agent": "CinemaFlow-Integration-Prototype/0.1" },
+          cache: "no-store",
+          signal: AbortSignal.timeout(8000),
+        });
+        if (!asset.ok) return { path: new URL(assetUrl).pathname, status: asset.status, bytes: 0, endpoints: [], signals: [] };
+        const source = (await asset.text()).slice(0, 1_500_000);
+        const endpoints = unique([...source.matchAll(/["'`]((?:https?:)?\/\/[^"'\`\s]+|\/?[A-Za-z0-9_./?=&-]*(?:api|ajax|seat|showing|ticket|reservation|availability|graphql)[A-Za-z0-9_./?=&-]*)["'`]/gi)]
+          .map(match => {
+            const found = sameOriginUrl(match[1], finalUrl);
+            return found?.pathname ?? null;
+          })
+          .filter((value): value is string => Boolean(value))).slice(0, 40);
+        const signals = unique([...source.matchAll(/(?:seatMap|seatmap|seat[_-]?status|showingId|showing_id|availability|reservation|graphql|ajax)[^\n]{0,120}/gi)]
+          .map(match => match[0].slice(0, 120))).slice(0, 25);
+        return { path: new URL(assetUrl).pathname, status: asset.status, bytes: source.length, endpoints, signals };
+      } catch {
+        return { path: new URL(assetUrl).pathname, status: 0, bytes: 0, endpoints: [], signals: [] };
+      }
+    }));
+
+    const title = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]?.replace(/<[^>]+>/g, "").trim() ?? null;
     return NextResponse.json({
       provider: "caribbean-rd-discovery",
       status: response.ok ? "source_reached" : "source_http_error",
@@ -65,12 +85,13 @@ export async function GET(request: NextRequest) {
       finalPath: finalUrl.pathname,
       title,
       bytesInspected: html.length,
-      scriptPaths: [...new Set(scriptPaths)].slice(0, 40),
-      formActions: [...new Set(formActions)].slice(0, 20),
-      relevantLinks: [...new Set(relevantLinks)].slice(0, 40),
-      inlineSignals,
+      scriptsInspected: assetResults.length,
+      formActions,
+      relevantLinks,
+      htmlSignals,
+      scriptFindings: assetResults,
       inspectedAt: new Date().toISOString(),
-      note: "Discovery metadata only. No seat state is inferred or returned by this endpoint.",
+      note: "Protocol discovery only. Script findings identify possible transports; no seat availability is inferred.",
     }, { status: response.ok ? 200 : 502, headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return NextResponse.json({
