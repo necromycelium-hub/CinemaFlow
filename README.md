@@ -6,7 +6,7 @@ CinemaFlow is an independent, mobile-first cinema discovery experience for the D
 
 - Next.js App Router, React, and TypeScript; responsive mobile-first interface.
 - Direct server-side reads from public Caribbean Cinemas Dominican Republic cinema/showtime pages.
-- Read-only API routes: `/api/health`, `/api/cinemas`, `/api/movies`, and `/api/screenings`.
+- Read-only API routes: `/api/health`, `/api/cinemas`, `/api/movies`, `/api/screenings`, and `/api/seats` (fail-closed until the RD seat feed is verified).\n- Seat-provider discovery route: `/api/seats/inspect`, which inspects the official listing/showing flow and its page scripts without returning guessed seat states.\n- Personal movie watchlist saved locally in the browser; no account or CinemaFlow database is required.
 - No AMODB account, API key, or third-party cinema-data API required.
 - Public-page responses cached for up to 15 minutes; cinema directory cached for up to 24 hours.
 - Showtime links are extracted from Caribbean's own public schedule and validated against official checkout domains.
