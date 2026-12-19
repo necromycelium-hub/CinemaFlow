@@ -21,6 +21,7 @@ export type CaribbeanShowtime = {
 export type CaribbeanMovie = {
   id: string;
   title: string;
+  poster_path?: string | null;
   showtimes: CaribbeanShowtime[];
 };
 
@@ -103,6 +104,32 @@ export async function fetchCinemaShowtimes(cinema: CaribbeanCinema, requestedDat
   const headings = [...html.matchAll(/<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1\s*>/gi)];
   if (!headings.length) throw new CaribbeanSourceError(`The public showtimes page for ${cinema.name} changed its format.`);
 
+  const imageCandidates = [...html.matchAll(/<img\b([^>]*)>/gi)].map(match => {
+    const attrs = match[1];
+    const readAttr = (name: string) => {
+      const found = attrs.match(new RegExp("\\b" + name + "\\s*=\\s*[\"']([^\"']+)[\"']", "i"));
+      return found?.[1] ? decodeHtml(found[1]) : "";
+    };
+    const label = readAttr("alt") || readAttr("title");
+    const source = readAttr("data-src") || readAttr("data-lazy-src") || readAttr("src");
+    if (!label || !source || source.startsWith("data:")) return null;
+    try {
+      const imageUrl = new URL(source, url);
+      return imageUrl.protocol === "https:" ? { label: label.toLowerCase(), imageUrl: imageUrl.toString() } : null;
+    } catch {
+      return null;
+    }
+  }).filter((item): item is { label: string; imageUrl: string } => item !== null);
+
+  const posterForTitle = (title: string) => {
+    const normalized = title.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const match = imageCandidates.find(item => {
+      const alt = item.label.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+      return alt === normalized || (alt.length > 5 && normalized.includes(alt)) || (normalized.length > 5 && alt.includes(normalized));
+    });
+    return match?.imageUrl ?? null;
+  };
+
   let currentDate: string | null = null;
   let currentMovie = "";
   let foundDateBlock = false;
@@ -157,6 +184,7 @@ export async function fetchCinemaShowtimes(cinema: CaribbeanCinema, requestedDat
   return [...results.entries()].map(([title, showtimes]) => ({
     id: `${cinema.id}:${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
     title,
+    poster_path: posterForTitle(title),
     showtimes,
   }));
 }
