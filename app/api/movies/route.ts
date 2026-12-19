@@ -3,10 +3,11 @@ import { CINEMAS, fetchCinemaShowtimes, todayInDominicanRepublic } from "@/lib/c
 
 export async function GET(request: NextRequest) {
   const date = request.nextUrl.searchParams.get("date") || todayInDominicanRepublic();
+  const forceRefresh = request.nextUrl.searchParams.get("refresh") === "1";
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     return NextResponse.json({ error: "date must use YYYY-MM-DD." }, { status: 400 });
   }
-  const results = await Promise.allSettled(CINEMAS.map(cinema => fetchCinemaShowtimes(cinema, date)));
+  const results = await Promise.allSettled(CINEMAS.map(cinema => fetchCinemaShowtimes(cinema, date, forceRefresh)));
   const successful = results.filter((result): result is PromiseFulfilledResult<Awaited<ReturnType<typeof fetchCinemaShowtimes>>> => result.status === "fulfilled");
   if (!successful.length) {
     const firstError = results.find(result => result.status === "rejected");
@@ -29,5 +30,5 @@ export async function GET(request: NextRequest) {
     date, movies: [...movies.values()].sort((a, b) => a.title.localeCompare(b.title)),
     cinemasRead: successful.length, cinemasTotal: CINEMAS.length,
     fetchedAt: new Date().toISOString(),
-  }, { headers: { "Cache-Control": "public, s-maxage=900, stale-while-revalidate=300" } });
+  }, { headers: { "Cache-Control": forceRefresh ? "no-store" : "public, s-maxage=900, stale-while-revalidate=300" } });
 }
