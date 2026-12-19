@@ -199,15 +199,59 @@ function makeOrderInput(showingId: string, selections: { seatName: string; ticke
   };
 }
 
+
+export async function GET(request: NextRequest) {
+  const bookingUrl = request.nextUrl.searchParams.get("bookingUrl") || "";
+  const showing = parseShowing(bookingUrl);
+  if (!showing) return NextResponse.json({ error: "La función no pertenece a una sucursal dominicana compatible." }, { status: 400 });
+  const seatMapUrl = `https://rd.caribbeancinemas.com/${showing.cinema.id}/checkout/seats/${showing.showingId}/`;
+  const headers = {
+    Origin: "https://rd.caribbeancinemas.com",
+    Referer: seatMapUrl,
+    "User-Agent": "CinemaFlow/1.0 (+https://cinemaflow-senlie.vercel.app)",
+    "site-id": showing.cinema.siteId,
+    "circuit-id": showing.cinema.circuitId,
+    "client-type": "consumer",
+    "is-electron-mode": "false",
+    "showing-id": showing.showingId,
+  };
+  try {
+    const response = await fetch(GRAPHQL_URL, {
+      method: "POST",
+      headers: { Accept: "application/json", "Content-Type": "application/json", ...headers },
+      body: JSON.stringify({ query: CONFIG_QUERY, variables: { clientConfigInput: { version: null, action: "validate" } } }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(15000),
+    });
+    const payload = await response.json().catch(() => null);
+    if (!response.ok || !payload?.data?.addOrUpdateClientConfig?.clientConfig) throw new Error("Caribbean no devolvió las tarifas de esta función.");
+    const [showingData] = await Promise.all([
+      graphQL(SHOWING_QUERY, { id: showing.showingId }, { ...headers, Cookie: cookieHeader(response) }),
+    ]);
+    const officialShowing = showingData?.showing;
+    const config = payload.data.addOrUpdateClientConfig.clientConfig;
+    const priceCardId = officialShowing?.customPriceCardId || officialShowing?.priceCardId;
+    const priceCard = (config.priceCards || []).find((card: { id: string }) => String(card.id) === String(priceCardId));
+    if (!priceCard) throw new Error("No encontramos las tarifas vigentes para esta función.");
+    const allowed = (priceCard.priceCardItems || []).filter((item: { itemPackageId?: string | null; ticketTypeId?: string | number | null }) => !item.itemPackageId && item.ticketTypeId).map((item: { ticketTypeId: string | number }) => String(item.ticketTypeId));
+    const ticketTypes = (config.ticketTypes || []).filter((type: { id: string | number; name: string; archivedAt?: string | null }) => allowed.includes(String(type.id)) && !type.archivedAt).map((type: { id: string | number; name: string }) => ({ id: String(type.id), name: type.name }));
+    return NextResponse.json({ ticketTypes }, { headers: { "Cache-Control": "no-store" } });
+  } catch (error) {
+    return NextResponse.json({ error: error instanceof Error ? error.message : "No se pudieron cargar las tarifas." }, { status: 502, headers: { "Cache-Control": "no-store" } });
+  }
+}
+
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => null) as { bookingUrl?: string; seatIds?: unknown; seatSelections?: unknown } | null;
-  if (!body || typeof body.bookingUrl !== "string" || !Array.isArray(body.seatIds)) {
+  if (!body || typeof body.bookingUrl !== "string" || (!Array.isArray(body.seatIds) && !Array.isArray(body.seatSelections))) {
     return NextResponse.json({ error: "Se necesita una función y una selección de asientos válida." }, { status: 400 });
   }
   const showing = parseShowing(body.bookingUrl);
   if (!showing) return NextResponse.json({ error: "La función no pertenece a una sucursal dominicana compatible." }, { status: 400 });
-  const seatIds = [...new Set(body.seatIds.filter((id): id is string => typeof id === "string" && id.length > 0))];
-  if (!seatIds.length || seatIds.length > 10) {
+  const rawSelections = Array.isArray(body.seatSelections) ? body.seatSelections as { seatId?: unknown; ticketTypeId?: unknown }[] : (body.seatIds as unknown[]).map(seatId => ({ seatId, ticketTypeId: null }));
+  const validSelections = rawSelections.filter(item => typeof item.seatId === "string" && item.seatId.length > 0);
+  const seatIds = [...new Set(validSelections.map(item => item.seatId as string))];
+  if (!seatIds.length || seatIds.length > 10 || validSelections.length !== seatIds.length) {
     return NextResponse.json({ error: "Selecciona entre 1 y 10 asientos." }, { status: 400 });
   }
 
@@ -255,7 +299,8 @@ export async function POST(request: NextRequest) {
     if (unavailable) {
       return NextResponse.json({ error: "Uno o más asientos dejaron de estar disponibles. Actualizamos el mapa; revisa tu selección." }, { status: 409 });
     }
-    const seatNames = chosen.map(seat => String(seat!.name).trim());\n    const chosenSeats = new Map(seatIds.map((id,index)=>[id,seatNames[index]]));
+    const seatNames = chosen.map(seat => String(seat!.name).trim());
+    const chosenSeats = new Map(seatIds.map((id,index)=>[id,seatNames[index]]));
 
     const config = bootstrap.data.addOrUpdateClientConfig.clientConfig;
     const priceCardId = officialShowing.customPriceCardId || officialShowing.priceCardId;
@@ -271,7 +316,12 @@ export async function POST(request: NextRequest) {
     const ticketType = eligibleTypes.find((type: { name: string }) => /^adulto$/i.test(type.name))
       || eligibleTypes.find((type: { name: string }) => /adult|general/i.test(type.name))
       || eligibleTypes[0];
-    if (!ticketType) throw new Error("Esta función no tiene un tipo de entrada general disponible para invitado.");
+    if (!ticketType) throw new Error("Esta función no tiene tipos de entrada disponibles.");
+    const ticketSelections = validSelections.map(item => {
+      const selectedType = item.ticketTypeId ? eligibleTypes.find((type: { id: string | number }) => String(type.id) === String(item.ticketTypeId)) : ticketType;
+      if (!selectedType) throw new Error("Uno de los tipos de entrada ya no está disponible para esta función.");
+      return { seatName: chosenSeats.get(item.seatId as string)!, ticketTypeId: String(selectedType.id) };
+    });
 
     // The mutation is intentionally executed only from this explicit user POST.
     // No payment method, payment amount, or payment transaction is submitted.
