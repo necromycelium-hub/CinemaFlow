@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { ArrowRight, Armchair, CalendarDays, Clapperboard, MapPin, Search, Star, Ticket, ExternalLink, RefreshCw, Heart } from "lucide-react";
 
 type Cinema = {
@@ -58,6 +59,7 @@ const officialSeatMapUrl = (showingUrl: string) => {
 };
 
 export default function Home() {
+  const router = useRouter();
   const [cinemas, setCinemas] = useState<Cinema[]>([]);
   const [movies, setMovies] = useState<Movie[]>([]);
   const [catalogInfo, setCatalogInfo] = useState<{ cinemasRead?: number; cinemasTotal?: number; fetchedAt?: string } | null>(null);
@@ -93,7 +95,7 @@ export default function Home() {
     });
   };
 
-  const loadSeatMap = async (bookingUrl: string) => {
+  const loadSeatMap = async (bookingUrl: string, details?: { movie?: string; cinema?: string; time?: string }) => {
     setSeatMapUrl(bookingUrl);
     setSeatMap(null);
     setChosenSeats([]);
@@ -114,6 +116,9 @@ export default function Home() {
         throw new Error(data.reason || data.error || "El mapa real no está disponible.");
       }
       setSeatMap(data);
+      sessionStorage.setItem("cinemaflow:seatmap", JSON.stringify(data));
+      sessionStorage.setItem("cinemaflow:seatcontext", JSON.stringify({ bookingUrl, ...details }));
+      router.push("/mapa");
     } catch (e) {
       setSeatMapError(e instanceof Error ? e.message : "No se pudo consultar el mapa de asientos.");
     } finally {
@@ -252,7 +257,7 @@ export default function Home() {
                   {showtimeLoading ? <span className="subtle">Cargando funciones…</span> :
                     cinemaMovie?.showtimes?.length ? cinemaMovie.showtimes.map((show,i)=><div className="showtime-row" key={`${show.start}-${i}`}>
                       <div><strong>{timeLabel(show.start)}</strong><small>Horario publicado por Caribbean Cinemas</small><small>{moneyLabel()}</small><span className="seat-status"><Armchair size={12}/> Asientos: consultar en Caribbean</span></div>
-                      <button className="buy-btn" onClick={()=>{void loadSeatMap(show.bookingUrl);}}>Ver mapa <Armchair size={12}/></button>
+                      <button className="buy-btn" onClick={()=>{void loadSeatMap(show.bookingUrl,{movie:movie.title,cinema:selectedCinema?.name,time:timeLabel(show.start)});}}>Ver mapa <Armchair size={12}/></button>
                     </div>) : <div className="no-showtimes">No encontramos funciones publicadas para esta película, cine y fecha. <a href={OFFICIAL_CINEMA} target="_blank" rel="noreferrer">Ver en Caribbean <ExternalLink size={11}/></a></div>}
                   {seatMapUrl && cinemaMovie?.showtimes.some(item => item.bookingUrl === seatMapUrl) && <div className="seat-explorer">
                     <div className="seat-explorer-head"><div><span className="seat-eyebrow">DISPONIBILIDAD EN VIVO</span><strong>Mapa de asientos</strong><small>Elige tus asientos antes de continuar en Caribbean.</small></div><button className="seat-refresh" onClick={()=>loadSeatMap(seatMapUrl)} disabled={seatMapLoading}><RefreshCw size={13}/> Actualizar</button></div>
