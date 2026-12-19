@@ -118,7 +118,7 @@ export default function Home() {
       setSeatMap(data);
       sessionStorage.setItem("cinemaflow:seatmap", JSON.stringify(data));
       sessionStorage.setItem("cinemaflow:seatcontext", JSON.stringify({ bookingUrl, ...details }));
-      router.push("/mapa");
+      window.location.assign("/mapa");
     } catch (e) {
       setSeatMapError(e instanceof Error ? e.message : "No se pudo consultar el mapa de asientos.");
     } finally {
