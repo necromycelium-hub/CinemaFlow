@@ -32,6 +32,17 @@ const dateToday = () => {
 const timeLabel = (value: string) => value;
 const normalizeTitle = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 const moneyLabel = () => "Precio y disponibilidad en Caribbean";
+const officialSeatMapUrl = (showingUrl: string) => {
+  try {
+    const url = new URL(showingUrl);
+    if (url.hostname !== "rd.caribbeancinemas.com") return OFFICIAL_CINEMA;
+    const match = url.pathname.match(/^\/([^/]+)\/checkout\/showing\/[^/]+\/(\d+)\/?$/);
+    if (!match) return showingUrl;
+    return `https://rd.caribbeancinemas.com/${match[1]}/checkout/seats/${match[2]}/`;
+  } catch {
+    return OFFICIAL_CINEMA;
+  }
+};
 
 export default function Home() {
   const [cinemas, setCinemas] = useState<Cinema[]>([]);
@@ -199,12 +210,12 @@ export default function Home() {
                   {showtimeLoading ? <span className="subtle">Cargando funciones…</span> :
                     cinemaMovie?.showtimes?.length ? cinemaMovie.showtimes.map((show,i)=><div className="showtime-row" key={`${show.start}-${i}`}>
                       <div><strong>{timeLabel(show.start)}</strong><small>Horario publicado por Caribbean Cinemas</small><small>{moneyLabel()}</small><span className="seat-status"><Armchair size={12}/> Asientos: consultar en Caribbean</span></div>
-                      <button className="buy-btn" onClick={()=>loadSeatMap(show.bookingUrl)} disabled={seatMapLoading}>Ver mapa <Armchair size={12}/></button>
+                      <button className="buy-btn" onClick={()=>{openOfficial(officialSeatMapUrl(show.bookingUrl));void loadSeatMap(show.bookingUrl);}}>Ver mapa <Armchair size={12}/></button>
                     </div>) : <div className="no-showtimes">No encontramos funciones publicadas para esta película, cine y fecha. <a href={OFFICIAL_CINEMA} target="_blank" rel="noreferrer">Ver en Caribbean <ExternalLink size={11}/></a></div>}
                   {seatMapUrl && cinemaMovie?.showtimes.some(item => item.bookingUrl === seatMapUrl) && <div className="seat-explorer">
                     <div className="seat-explorer-head"><div><strong>Seat Explorer</strong><small>Mapa de asientos de esta función</small></div><button className="seat-refresh" onClick={()=>loadSeatMap(seatMapUrl)} disabled={seatMapLoading}><RefreshCw size={13}/> Actualizar</button></div>
                     {seatMapLoading && <div className="seat-feedback"><RefreshCw className="spin" size={15}/> Consultando disponibilidad real…</div>}
-                    {seatMapError && <div className="seat-feedback seat-warning"><strong>Mapa no disponible todavía</strong><span>{seatMapError}</span><small>No mostramos asientos de ejemplo ni inventamos disponibilidad. Puedes continuar en el checkout oficial.</small><button className="seat-official" onClick={()=>openOfficial(seatMapUrl)}>Abrir checkout oficial <ExternalLink size={12}/></button></div>}
+                    {seatMapError && <div className="seat-feedback seat-warning"><strong>Mapa no disponible todavía</strong><span>{seatMapError}</span><small>No mostramos asientos de ejemplo ni inventamos disponibilidad. Puedes continuar en el checkout oficial.</small><button className="seat-official" onClick={()=>openOfficial(officialSeatMapUrl(seatMapUrl))}>Abrir mapa oficial <ExternalLink size={12}/></button></div>}
                     {seatMap && <><div className="seat-screen">{seatMap.screenLabel || "PANTALLA"}</div><div className="seat-map-live">
                       {seatMap.rows.map(row=><div className="seat-row-live" key={row.label}><span>{row.label}</span>{row.seats.map(seat=><button key={seat.id} title={`${seat.label}: ${seat.status}`} disabled={seat.status!=="available"} className={`seat-live ${seat.status} ${chosenSeats.includes(seat.id)?"chosen":""}`} onClick={()=>toggleSeat(seat)}>{seat.status==="aisle"?"":seat.label}</button>)}</div>)}
                     </div><div className="seat-legend-live"><span><i className="available"/>Disponible</span><span><i className="unavailable"/>Ocupado</span><span><i className="chosen"/>Tu selección</span></div><div className="seat-selection-foot"><span>{chosenSeats.length} asiento(s) seleccionado(s)</span><button className="seat-official" onClick={()=>openOfficial(seatMapUrl)}>Continuar compra oficial <ExternalLink size={12}/></button></div><small className="seat-timestamp">Consulta: {new Date(seatMap.updatedAt).toLocaleString("es-DO")} · {seatMap.source}. La disponibilidad puede cambiar antes de confirmar.</small></>}
