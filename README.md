@@ -1,43 +1,43 @@
 # CinemaFlow DR
 
-CinemaFlow is an independent, mobile-first cinema discovery and booking experience prototype for the Dominican Republic.
+CinemaFlow is an independent, mobile-first cinema discovery experience for the Dominican Republic. It helps people find movies, cinemas, dates, and provider-published showtimes, then hands purchase intent to Caribbean Cinemas' official platform.
 
-## Current state
+## Current implementation
 
-- Responsive Next.js App Router experience, designed mobile-first.
-- Movie discovery with text search and genre filters.
-- Cinema and date selectors.
-- Screening-time and interactive seat-selection prototype.
-- Seat selection is local UI state only; no inventory is reserved.
-- Typed provider contract in `lib/cinema-provider.ts` for a future authorized cinema integration.
-- PWA manifest metadata.
+- Next.js App Router, React, and TypeScript; responsive mobile-first interface.
+- Server-side AMODB adapter for cinema directory, Dominican Republic now-playing movies, and cinema-specific showtimes.
+- Read-only API routes: `/api/health`, `/api/cinemas`, `/api/movies`, and `/api/screenings`.
+- Provider responses cached at the server edge; provider key is server-only.
+- Search matches catalog and cinema-specific movie titles, including title variants and accents.
+- Official checkout handoff only. CinemaFlow does not process payment or confirm a reservation.
 
-## Run locally
+## Provider setup
+
+Add `AMODB_KEY` as an encrypted environment variable in the CinemaFlow Vercel project. Do not commit credentials or reuse credentials from other projects. Until this key is configured, the API returns a clear provider-configuration error rather than substituting demo data.
+
+For local development, create a local `.env.local` with the provider key and run:
 
 ```bash
 npm install
 npm run dev
 ```
 
-Open http://localhost:3000.
+## Booking and data boundaries
 
-## Data and booking disclaimer
+CinemaFlow is an independent discovery layer, not the ticket seller. Listings and showtimes are only as current as the upstream provider. A booking URL is accepted only when its hostname belongs to Caribbean Cinemas or CaribbeanPay; otherwise the user is sent to the official Caribbean Cinemas landing page. Final availability, pricing, payment, and confirmation are controlled by the operator.
 
-This repository is an independent prototype and is not affiliated with Caribbean Cinemas. Movie titles, posters, cinema names, showtimes, seat availability, and prices currently shown in the UI are illustrative sample content, not verified current listings.
-
-No seat is reserved, no ticket is issued, and no payment is processed. A production booking flow requires an authorized integration supplied or approved by the cinema operator, or a documented handoff to its official checkout. Never scrape private endpoints, collect card details, or represent a local seat selection as a confirmed reservation.
+No seat is reserved, no ticket is issued, and no payment is processed by CinemaFlow. Provider credentials must remain server-side.
 
 ## Stack
 
 - Next.js 15 / React 19
 - TypeScript
-- Custom responsive CSS
-- Lucide icons
+- Custom responsive CSS and Lucide icons
+- Vercel deployment
 
-## Next milestones
+## Roadmap
 
-1. Confirm repository privacy before adding production credentials or proprietary integration details.
-2. Obtain authorization and technical documentation for cinema listings, showtimes, prices, seat maps, and checkout.
-3. Implement a provider adapter against the contract in `lib/cinema-provider.ts`.
-4. Add Supabase-backed profiles, favorites, and booking history where appropriate.
-5. Add automated tests, accessibility checks, and a verified deployment.
+1. Configure the provider key and verify real cinema/movie/showtime responses.
+2. Validate showtime-to-official-checkout handoff for each supported cinema.
+3. Add automated provider-contract tests, accessibility checks, and monitoring.
+4. Add user accounts/favorites only when a dedicated CinemaFlow database and privacy model are ready.
