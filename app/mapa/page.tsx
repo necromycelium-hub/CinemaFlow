@@ -116,9 +116,11 @@ export default function SeatMapPage(){
       });
       const result=await response.json();
       if(!response.ok) throw new Error(result.error||"No se pudo transferir la selección a Caribbean.");
-      if(!result.checkoutUrl||!Array.isArray(result.tickets)||result.tickets.length!==selected.length) throw new Error("Caribbean no confirmó todos los tickets; no abriremos un checkout incompleto.");
+      if(!result.checkoutUrl||!result.ticketId||!Array.isArray(result.tickets)||result.tickets.length!==selected.length||String(result.ticketId)!==String(result.tickets[0]?.id)) throw new Error("Caribbean no confirmó todos los tickets y su identificador de checkout; no abriremos un checkout incompleto.");
+      sessionStorage.removeItem("cinemaflow:selected");
+      sessionStorage.removeItem("cinemaflow:ticket-choices");
       officialWindow.location.href=result.checkoutUrl;
-      setRefreshNotice(`Caribbean creó ${result.tickets.length} ticket(s) con tus asientos. Termina la confirmación y el pago en su checkout oficial.`);
+      setRefreshNotice(`Caribbean confirmó ${result.tickets.length} ticket(s): ${result.tickets.map((ticket:{seatName:string})=>ticket.seatName).join(" · ")}. Continúa en el checkout oficial.`);
     }catch(e){officialWindow.close();setError(e instanceof Error?e.message:"No se pudo preparar la salida a Caribbean.");}
     finally{setHandoffLoading(false);}
   };
