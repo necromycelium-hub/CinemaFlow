@@ -77,14 +77,34 @@ function statusOf(seat: Record<string, unknown>) {
   return "unavailable";
 }
 
-async function graphQL(query: string, variables: Record<string, unknown>, headers: Record<string, string>) {
+function mergeCookieJar(jar: Map<string, string>, headers: Headers) {
+  const extended = headers as Headers & { getSetCookie?: () => string[] };
+  const values = extended.getSetCookie?.() ?? [headers.get("set-cookie") ?? ""];
+  for (const value of values) {
+    const pair = value.split(";")[0];
+    const index = pair.indexOf("=");
+    if (index > 0) jar.set(pair.slice(0, index).trim(), pair.slice(index + 1).trim());
+  }
+}
+
+function cookieJarHeader(jar: Map<string, string>) {
+  return [...jar].map(([key,value]) => `${key}=${value}`).join("; ");
+}
+
+async function graphQL(query: string, variables: Record<string, unknown>, headers: Record<string, string>, cookieJar?: Map<string, string>) {
   const response = await fetch(GRAPHQL_URL, {
     method: "POST",
-    headers: { Accept: "application/json", "Content-Type": "application/json", ...headers },
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      ...headers,
+      ...(cookieJar?.size ? { Cookie: cookieJarHeader(cookieJar) } : {}),
+    },
     body: JSON.stringify({ query, variables }),
     cache: "no-store",
     signal: AbortSignal.timeout(15000),
   });
+  if (cookieJar) mergeCookieJar(cookieJar, response.headers);
   const payload = await response.json().catch(() => null);
   if (!response.ok || !payload) throw new Error(`Caribbean respondió HTTP ${response.status}.`);
   if (payload.errors?.length) throw new Error(payload.errors.map((item: { message?: string }) => item.message || "Error GraphQL").join("; "));
@@ -280,16 +300,17 @@ export async function POST(request: NextRequest) {
       cache: "no-store",
       signal: AbortSignal.timeout(15000),
     });
-    const cookies = cookieHeader(bootstrapResponse);
+    const cookieJar = new Map<string, string>();
+    mergeCookieJar(cookieJar, bootstrapResponse.headers);
     const bootstrap = await bootstrapResponse.json().catch(() => null);
-    if (!bootstrapResponse.ok || !cookies || !bootstrap?.data?.addOrUpdateClientConfig?.clientConfig) {
+    if (!bootstrapResponse.ok || !cookieJar.size || !bootstrap?.data?.addOrUpdateClientConfig?.clientConfig) {
       throw new Error("Caribbean no pudo inicializar una sesión oficial de invitado para esta función.");
     }
-    const sessionHeaders = { ...commonHeaders, Cookie: cookies };
+    const sessionHeaders = { ...commonHeaders };
 
     const [showingData, chartData] = await Promise.all([
-      graphQL(SHOWING_QUERY, { id: showing.showingId }, sessionHeaders),
-      graphQL(SEAT_CHART_QUERY, { showingId: showing.showingId, orderId: null }, sessionHeaders),
+      graphQL(SHOWING_QUERY, { id: showing.showingId }, sessionHeaders, cookieJar),
+      graphQL(SEAT_CHART_QUERY, { showingId: showing.showingId, orderId: null }, sessionHeaders, cookieJar),
     ]);
     const officialShowing = showingData?.showing;
     const chart = chartData?.seatChartForShowing;
@@ -330,7 +351,7 @@ export async function POST(request: NextRequest) {
     // The mutation is intentionally executed only from this explicit user POST.
     // No payment method, payment amount, or payment transaction is submitted.
     const orderInput = makeOrderInput(showing.showingId, ticketSelections);
-    const orderData = await graphQL(ORDER_MUTATION, { orderInput }, sessionHeaders);
+    const orderData = await graphQL(ORDER_MUTATION, { orderInput }, sessionHeaders, cookieJar);
     const order = orderData?.addOrUpdateOrder?.order;
     const createdTickets = (order?.orderItems || [])
       .filter((item: { type?: string; ticket?: { id?: string | number; seatName?: string } }) => item.type === "ticket" && item.ticket?.id)
