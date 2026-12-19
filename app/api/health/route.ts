@@ -3,13 +3,12 @@ import { NextResponse } from "next/server";
 export const dynamic = "force-dynamic";
 
 export function GET() {
-  const catalogConfigured = Boolean(process.env.AMODB_KEY);
   return NextResponse.json({
     status: "ok",
     application: "CinemaFlow",
     environment: process.env.VERCEL_ENV ?? "development",
-    catalogProvider: "amodb",
-    catalogConfigured,
+    catalogProvider: "caribbean-cinemas-public-site",
+    externalApiKeyRequired: false,
     bookingProvider: "official-caribbean-handoff",
     bookingsEnabled: false,
     timestamp: new Date().toISOString(),
