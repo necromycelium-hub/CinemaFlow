@@ -126,16 +126,9 @@ export async function GET(request: NextRequest) {
 
       const hasPhysicalSeats = seats.some(seat => seat.kind !== "aisle" && seat.label);
       if (hasPhysicalSeats) physicalRow += 1;
-      const firstNamedSeat = seats.find(seat => seat.kind !== "aisle" && /^[A-Z]+\\d+$/i.test(seat.label));
+      const firstNamedSeat = seats.find(seat => seat.kind !== "aisle" && /^[A-Z]+/i.test(seat.label));
       const rowLabel = firstNamedSeat?.label.match(/^([A-Z]+)/i)?.[1]?.toUpperCase() ?? "";
-      const rowDepth = hasPhysicalSeats ? 2.4 + (physicalRow - 1) * 1.05 : null;
-      const centerIndex = (sourceRow.length - 1) / 2;
-      const seatsWithDistance = seats.map((seat, seatIndex) => {
-        if (seat.kind === "aisle" || !hasPhysicalSeats || !seat.label) return { ...seat, distanceMeters: null };
-        const lateralOffset = (seatIndex - centerIndex) * 0.56;
-        return { ...seat, distanceMeters: Math.round(Math.sqrt((rowDepth as number) ** 2 + lateralOffset ** 2) * 10) / 10 };
-      });
-      return { label: rowLabel, distanceRow: hasPhysicalSeats ? physicalRow : null, seats: seatsWithDistance };
+      return { label: rowLabel, distanceRow: hasPhysicalSeats ? physicalRow : null, seats };
     });
     const allSeats = rows.flatMap((row: { seats: { status: string }[] }) => row.seats);
     const availableSeats = allSeats.filter((seat: { status: string }) => seat.status === "available").length;
