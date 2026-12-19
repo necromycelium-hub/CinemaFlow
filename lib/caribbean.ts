@@ -7,6 +7,8 @@ export type CaribbeanCinema = {
   city: string;
   showtimesUrl: string;
   cinemaUrl: string;
+  siteId: string;
+  circuitId: string;
 };
 
 export type CaribbeanShowtime = {
@@ -32,19 +34,19 @@ export class CaribbeanSourceError extends Error {
 // These are cinema pages verified on Caribbean Cinemas' own Dominican Republic site.
 // Slugs are source identifiers, not generated IDs.
 export const CINEMAS: CaribbeanCinema[] = [
-  { id: "sambil", name: "Sambil", city: "Santo Domingo", showtimesUrl: "sambil/showtimes/", cinemaUrl: "sambil/" },
-  { id: "agora-mall", name: "Ágora", city: "Santo Domingo", showtimesUrl: "agora-mall/showtimes/", cinemaUrl: "agora-mall/" },
-  { id: "downtown-center", name: "Downtown Center", city: "Santo Domingo", showtimesUrl: "downtown-center/showtimes/", cinemaUrl: "downtown-center/" },
-  { id: "plaza-duarte", name: "Plaza Duarte", city: "Santo Domingo", showtimesUrl: "plaza-duarte/showtimes/", cinemaUrl: "plaza-duarte/" },
-  { id: "coral-mall", name: "Coral Mall", city: "Santo Domingo Este", showtimesUrl: "coral-mall/showtimes/", cinemaUrl: "coral-mall/" },
-  { id: "novo-centro-vip", name: "Novo-Centro VIP", city: "Santo Domingo", showtimesUrl: "novocentro-vip/showtimes/", cinemaUrl: "novocentro-vip/" },
-  { id: "palmares-at-san-francisco", name: "Palmares at San Francisco", city: "San Francisco de Macorís", showtimesUrl: "palmares-at-san-francisco/showtimes/", cinemaUrl: "palmares-at-san-francisco/" },
-  { id: "multiplaza-la-romana", name: "Multiplaza La Romana", city: "La Romana", showtimesUrl: "multiplaza-la-romana/showtimes/", cinemaUrl: "multiplaza-la-romana/" },
-  { id: "multiplaza-higuey", name: "Multiplaza Higüey", city: "Higüey", showtimesUrl: "multiplaza-higuey/showtimes/", cinemaUrl: "multiplaza-higuey/" },
-  { id: "bavaro", name: "Bávaro", city: "Punta Cana", showtimesUrl: "bavaro/showtimes/", cinemaUrl: "bavaro/" },
-  { id: "plaza-internacional-santiago", name: "Plaza Internacional Santiago", city: "Santiago", showtimesUrl: "plaza-internacional-santiago/cartelera/", cinemaUrl: "plaza-internacional-santiago/" },
-  { id: "colinas-mall", name: "Colinas Mall", city: "Santiago", showtimesUrl: "colinas-mall/showtimes/", cinemaUrl: "colinas-mall/" },
-  { id: "san-juan-de-la-maguana", name: "San Juan de la Maguana", city: "San Juan de la Maguana", showtimesUrl: "san-juan-de-la-maguana/showtimes/", cinemaUrl: "san-juan-de-la-maguana/" },
+  { id: "sambil", name: "Sambil", city: "Santo Domingo", showtimesUrl: "sambil/showtimes/", cinemaUrl: "sambil/", siteId: "135", circuitId: "5" },
+  { id: "agora-mall", name: "Ágora", city: "Santo Domingo", showtimesUrl: "agora-mall/showtimes/", cinemaUrl: "agora-mall/", siteId: "133", circuitId: "5" },
+  { id: "downtown-center", name: "Downtown Center", city: "Santo Domingo", showtimesUrl: "downtown-center/showtimes/", cinemaUrl: "downtown-center/", siteId: "78", circuitId: "5" },
+  { id: "plaza-duarte", name: "Plaza Duarte", city: "Santo Domingo", showtimesUrl: "plaza-duarte/showtimes/", cinemaUrl: "plaza-duarte/", siteId: "83", circuitId: "5" },
+  { id: "coral-mall", name: "Coral Mall", city: "Santo Domingo Este", showtimesUrl: "coral-mall/showtimes/", cinemaUrl: "coral-mall/", siteId: "87", circuitId: "5" },
+  { id: "novo-centro-vip", name: "Novo-Centro VIP", city: "Santo Domingo", showtimesUrl: "novocentro-vip/showtimes/", cinemaUrl: "novocentro-vip/", siteId: "84", circuitId: "5" },
+  { id: "palmares-at-san-francisco", name: "Palmares at San Francisco", city: "San Francisco de Macorís", showtimesUrl: "palmares-at-san-francisco/showtimes/", cinemaUrl: "palmares-at-san-francisco/", siteId: "136", circuitId: "5" },
+  { id: "multiplaza-la-romana", name: "Multiplaza La Romana", city: "La Romana", showtimesUrl: "multiplaza-la-romana/showtimes/", cinemaUrl: "multiplaza-la-romana/", siteId: "89", circuitId: "5" },
+  { id: "multiplaza-higuey", name: "Multiplaza Higüey", city: "Higüey", showtimesUrl: "multiplaza-higuey/showtimes/", cinemaUrl: "multiplaza-higuey/", siteId: "137", circuitId: "5" },
+  { id: "bavaro", name: "Bávaro", city: "Punta Cana", showtimesUrl: "bavaro/showtimes/", cinemaUrl: "bavaro/", siteId: "90", circuitId: "5" },
+  { id: "plaza-internacional-santiago", name: "Plaza Internacional Santiago", city: "Santiago", showtimesUrl: "plaza-internacional-santiago/cartelera/", cinemaUrl: "plaza-internacional-santiago/", siteId: "86", circuitId: "5" },
+  { id: "colinas-mall", name: "Colinas Mall", city: "Santiago", showtimesUrl: "colinas-mall/showtimes/", cinemaUrl: "colinas-mall/", siteId: "92", circuitId: "5" },
+  { id: "san-juan-de-la-maguana", name: "San Juan de la Maguana", city: "San Juan de la Maguana", showtimesUrl: "san-juan-de-la-maguana/showtimes/", cinemaUrl: "san-juan-de-la-maguana/", siteId: "93", circuitId: "5" },
 ];
 
 const MONTHS: Record<string, string> = {
