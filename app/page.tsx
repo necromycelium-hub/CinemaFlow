@@ -143,7 +143,7 @@ export default function Home() {
 
   useEffect(() => {
     let active = true;
-    fetch(`/api/movies?date=${encodeURIComponent(date)}`)
+    fetch(`/api/movies?date=${encodeURIComponent(date)}${catalogRefresh ? "&refresh=1" : ""}`, { cache: "no-store" })
       .then(async r => { const d = await r.json(); if (!r.ok) throw new Error(d.error || "No se pudo cargar la cartelera."); return d; })
       .then(data => {
         if (!active) return;
