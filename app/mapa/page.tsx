@@ -23,6 +23,7 @@ export default function SeatMapPage(){
   const [context,setContext]=useState<Context|null>(null);
   const [selected,setSelected]=useState<string[]>([]);
   const [zoom,setZoom]=useState(1);
+  const [section,setSection]=useState<"all"|"front"|"middle"|"back">("all");
   const [error,setError]=useState("");
   const [refreshing,setRefreshing]=useState(false);
 
@@ -48,6 +49,12 @@ export default function SeatMapPage(){
 
   const selectedDetails=useMemo(()=>map?.rows.flatMap(row=>row.seats.map(seat=>({ ...seat, rowLabel:row.label, distanceRow:row.distanceRow }))).filter(seat=>selected.includes(seat.id))??[],[map,selected]);
   const physicalRowCount=useMemo(()=>map?.rows.filter(row=>row.distanceRow!==null&&row.distanceRow!==undefined).length??0,[map]);
+  const visibleRows=useMemo(()=>{
+    if(!map||section==="all") return map?.rows??[];
+    const lower=section==="front"?1:section==="middle"?Math.floor(physicalRowCount/3)+1:Math.floor((physicalRowCount*2)/3)+1;
+    const upper=section==="front"?Math.max(1,Math.ceil(physicalRowCount/3)):section==="middle"?Math.max(1,Math.floor((physicalRowCount*2)/3)):physicalRowCount;
+    return map.rows.filter(row=>row.distanceRow!==null&&row.distanceRow!==undefined&&row.distanceRow>=lower&&row.distanceRow<=upper);
+  },[map,section,physicalRowCount]);
 
   const toggle=(seat:Seat)=>{
     if(seat.status!=="available") return;
@@ -102,13 +109,14 @@ export default function SeatMapPage(){
       </section>
 
       <section className="map-workspace">
-        <div className="map-canvas-head"><div><strong>{map.chartName||"Vista de sala"}</strong><span>Selecciona los asientos disponibles para comparar tu ubicación.</span></div>
+        <div className="map-canvas-head"><div><strong>{map.chartName||"Vista de sala"}</strong><span>Explora el auditorio completo o acércate a una zona por filas.</span></div>
           <div className="map-zoom"><button aria-label="Reducir zoom" onClick={()=>setZoom(z=>Math.max(.65,z-.1))}><Minus size={15}/></button><span>{Math.round(zoom*100)}%</span><button aria-label="Aumentar zoom" onClick={()=>setZoom(z=>Math.min(1.5,z+.1))}><Plus size={15}/></button><button onClick={()=>setZoom(1)}>Ajustar</button></div>
         </div>
+        <div className="map-section-filter" aria-label="Explorar sección de la sala"><button className={section==="all"?"active":""} onClick={()=>setSection("all")}>Sala completa</button><button className={section==="front"?"active":""} onClick={()=>setSection("front")}>Delantera</button><button className={section==="middle"?"active":""} onClick={()=>setSection("middle")}>Central</button><button className={section==="back"?"active":""} onClick={()=>setSection("back")}>Trasera</button></div>
         <div className="map-scroll">
           <div className="map-scaled" style={{transform:`scale(${zoom})`}}>
             <div className="map-screen-wrap"><div className="map-screen-glow"/><div className="map-screen">{map.screenLabel||"PANTALLA"}</div></div>
-            <div className="map-rows">{map.rows.map((row,rowIndex)=><div className="map-row" key={`${row.label||"aisle"}-${rowIndex}`}><span className="map-row-label">{row.label}</span>{row.seats.map(seat=><button key={seat.id} aria-label={`Fila ${row.label||"pasillo"}, asiento ${seat.label||"sin número"}, ${seat.status}`} title={seat.label?`${seat.label} · ${seat.status}`:seat.status} className={`map-seat ${seat.status} ${String(seat.kind||"").toLowerCase().replace(/[^a-z0-9-]/g,"-")} ${selected.includes(seat.id)?"selected":""}`} onClick={()=>toggle(seat)}>{seat.status==="aisle"?"":seat.label}</button>)}</div>)}</div>
+            <div className="map-rows">{visibleRows.map((row,rowIndex)=><div className="map-row" key={`${row.label||"aisle"}-${rowIndex}`}><span className="map-row-label">{row.label}</span>{row.seats.map(seat=><button key={seat.id} aria-label={`Fila ${row.label||"pasillo"}, asiento ${seat.label||"sin número"}, ${seat.status}`} title={seat.label?`${seat.label} · ${seat.status}`:seat.status} className={`map-seat ${seat.status} ${String(seat.kind||"").toLowerCase().replace(/[^a-z0-9-]/g,"-")} ${selected.includes(seat.id)?"selected":""}`} onClick={()=>toggle(seat)}>{seat.status==="aisle"?"":seat.label}</button>)}</div>)}</div>
           </div>
         </div>
         <div className="map-legend">
