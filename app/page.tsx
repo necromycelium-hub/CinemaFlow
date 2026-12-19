@@ -19,21 +19,13 @@ type CinemaMovie = {
 };
 
 const OFFICIAL_CINEMA = "https://rd.caribbeancinemas.com/";
-const posterUrl = (path?: string | null) => path ? (path.startsWith("http") ? path : `https://image.tmdb.org/t/p/w500${path}`) : "";
-const dateToday = () => {
-  const now = new Date();
-  const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000);
-  return local.toISOString().slice(0, 10);
-};
-const timeLabel = (value: string) => {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat("es-DO", { hour: "numeric", minute: "2-digit", timeZone: "America/Santo_Domingo" }).format(date);
-};
+const posterUrl = (path?: string | null) => path || "";
+const dateToday = () => new Intl.DateTimeFormat("en-CA", {
+  timeZone: "America/Santo_Domingo", year: "numeric", month: "2-digit", day: "2-digit",
+}).format(new Date());
+const timeLabel = (value: string) => value;
 const normalizeTitle = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-const moneyLabel = (amount?: number | null, currency?: string | null) => {
-  if (amount == null) return "Precio en Caribbean";
-  return new Intl.NumberFormat("es-DO", { style: "currency", currency: currency || "DOP", maximumFractionDigits: 0 }).format(amount);
-};
+const moneyLabel = () => "Precio y disponibilidad en Caribbean";
 
 export default function Home() {
   const [cinemas, setCinemas] = useState<Cinema[]>([]);
