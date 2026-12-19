@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { officialBookingUrl } from "@/lib/caribbean";
+import { findCinema, officialBookingUrl } from "@/lib/caribbean";
 
 export const dynamic = "force-dynamic";
 
@@ -16,12 +16,18 @@ function unique<T>(items: T[]) {
   return [...new Set(items)];
 }
 
-async function fetchHtml(url: URL, referer?: string, cookie?: string) {
-  return fetch(url, {
+function readCookies(headers: Headers) {
+  const extended = headers as Headers & { getSetCookie?: () => string[] };
+  const values = extended.getSetCookie?.() ?? [headers.get("set-cookie") ?? ""];
+  return unique(values.flatMap(value => value.split(/,(?=[^;]+=)/)).map(value => value.split(";")[0].trim()).filter(Boolean)).join("; ");
+}
+
+async function fetchPage(url: URL, referer?: string, cookie?: string) {
+  const response = await fetch(url, {
     headers: {
       Accept: "text/html,application/xhtml+xml",
       "Accept-Language": "es-DO,es;q=0.9,en;q=0.8",
-      "User-Agent": "CinemaFlow-Integration-Prototype/0.1 (+https://cinemaflow-senlie.vercel.app)",
+      "User-Agent": "CinemaFlow-Integration-Prototype/0.2 (+https://cinemaflow-senlie.vercel.app)",
       ...(referer ? { Referer: referer } : {}),
       ...(cookie ? { Cookie: cookie } : {}),
     },
@@ -29,6 +35,24 @@ async function fetchHtml(url: URL, referer?: string, cookie?: string) {
     redirect: "follow",
     signal: AbortSignal.timeout(12000),
   });
+  const html = (await response.text()).slice(0, 2_000_000);
+  const finalUrl = new URL(response.url || url.toString());
+  return { response, html, finalUrl, cookies: readCookies(response.headers) };
+}
+
+function pageSummary(label: string, requested: URL, page: Awaited<ReturnType<typeof fetchPage>>) {
+  const title = page.html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]?.replace(/<[^>]+>/g, "").trim() ?? null;
+  return {
+    label,
+    requestedPath: requested.pathname,
+    httpStatus: page.response.status,
+    contentType: page.response.headers.get("content-type"),
+    finalPath: page.finalUrl.pathname,
+    title,
+    bytesInspected: page.html.length,
+    redirected: requested.pathname !== page.finalUrl.pathname,
+    looksLikeHomepage: page.finalUrl.pathname === "/" || /caribbean cinemas\s*[-|]/i.test(title ?? ""),
+  };
 }
 
 export async function GET(request: NextRequest) {
@@ -45,89 +69,100 @@ export async function GET(request: NextRequest) {
 
   try {
     const cinemaSlug = sourceUrl.pathname.split("/").filter(Boolean)[0];
-    const listingUrl = new URL(`/${cinemaSlug}/showtimes/`, sourceUrl.origin);
-    const listingResponse = await fetchHtml(listingUrl);
-    const cookies = listingResponse.headers.get("set-cookie") || "";
-    const cookieHeader = cookies.split(/,(?=[^;]+=)/).map(value => value.split(";")[0]).filter(Boolean).join("; ");
+    const cinema = findCinema(cinemaSlug);
+    const listingPath = cinema?.showtimesUrl ?? `${cinemaSlug}/showtimes/`;
+    const listingUrl = new URL(listingPath, sourceUrl.origin);
+    const listing = await fetchPage(listingUrl);
+    const cookieHeader = listing.cookies;
 
-    const response = sourceUrl.pathname.includes("/checkout/showing/")
-      ? await fetchHtml(sourceUrl, listingUrl.toString(), cookieHeader)
-      : listingResponse;
-    const html = (await response.text()).slice(0, 2_000_000);
-    const finalUrl = new URL(response.url || sourceUrl.toString());
-    if (finalUrl.hostname !== "rd.caribbeancinemas.com") {
+    const isShowing = sourceUrl.pathname.includes("/checkout/showing/");
+    const showing = isShowing
+      ? await fetchPage(sourceUrl, listing.finalUrl.toString(), cookieHeader)
+      : listing;
+
+    if (listing.finalUrl.hostname !== "rd.caribbeancinemas.com" || showing.finalUrl.hostname !== "rd.caribbeancinemas.com") {
       return NextResponse.json({ error: "The source redirected outside the Dominican Republic site." }, { status: 502 });
     }
 
-    const scriptTags = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
-    const scriptUrls = unique(scriptTags
-      .map(match => match[1].match(/\bsrc=["']([^"']+)["']/i)?.[1])
-      .filter((value): value is string => Boolean(value))
-      .map(value => sameOriginUrl(value, finalUrl)?.toString())
-      .filter((value): value is string => Boolean(value))).slice(0, 12);
-    const formActions = unique([...html.matchAll(/<form\b[^>]*action=["']([^"']*)["'][^>]*>/gi)]
-      .map(match => sameOriginUrl(match[1] || finalUrl.pathname, finalUrl)?.pathname)
-      .filter((value): value is string => Boolean(value)));
-    const relevantLinks = unique([...html.matchAll(/<a\b[^>]*href=["']([^"']+)["'][^>]*>/gi)]
-      .map(match => sameOriginUrl(match[1], finalUrl)?.pathname)
-      .filter((value): value is string => Boolean(value) && /seat|showing|checkout|ticket/i.test(value as string)));
-    const htmlSignals = unique([...html.matchAll(/(?:seatMap|seatmap|showingId|showing_id|graphql|api\/|availability|reservation|seat|asiento)[^<]{0,100}/gi)]
-      .map(match => match[0].slice(0, 100))).slice(0, 40);
-    const inlineScriptFindings = unique(scriptTags
-      .filter(match => !/\bsrc=/i.test(match[1]))
-      .map(match => match[2])
-      .filter(source => /seat|asiento|showing|ticket|availability|reservation|ajax|graphql|api/i.test(source))
-      .map(source => {
-        const match = source.match(/.{0,70}(?:seat|asiento|showing|ticket|availability|reservation|ajax|graphql|api).{0,110}/i);
-        return match?.[0].replace(/\s+/g, " ").slice(0, 180) ?? "";
+    // Inspect both the schedule and the showing response. Some providers load the
+    // seat client on the listing page even when a direct showing URL redirects.
+    const pages = isShowing
+      ? [{ label: "listing", url: listing.finalUrl, html: listing.html }, { label: "showing", url: showing.finalUrl, html: showing.html }]
+      : [{ label: "listing", url: listing.finalUrl, html: listing.html }];
+    const scriptEntries = pages.flatMap(page => {
+      const tags = [...page.html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
+      return tags.map(match => ({
+        page: page.label,
+        attributes: match[1],
+        inline: match[2],
+        src: match[1].match(/\bsrc=["']([^"']+)["']/i)?.[1] ?? null,
+      }));
+    });
+
+    const scriptUrls = unique(scriptEntries
+      .map(entry => entry.src ? sameOriginUrl(entry.src, entry.page === "listing" ? listing.finalUrl : showing.finalUrl)?.toString() : null)
+      .filter((value): value is string => Boolean(value))).slice(0, 20);
+
+    const formActions = unique(pages.flatMap(page =>
+      [...page.html.matchAll(/<form\b[^>]*action=["']([^"']*)["'][^>]*>/gi)]
+        .map(match => sameOriginUrl(match[1] || page.url.pathname, page.url)?.pathname)
+        .filter((value): value is string => Boolean(value))
+    ));
+    const relevantLinks = unique(pages.flatMap(page =>
+      [...page.html.matchAll(/<a\b[^>]*href=["']([^"']+)["'][^>]*>/gi)]
+        .map(match => sameOriginUrl(match[1], page.url)?.pathname)
+        .filter((value): value is string => Boolean(value) && /seat|showing|checkout|ticket|map/i.test(value as string))
+    )).slice(0, 60);
+    const htmlSignals = unique(pages.flatMap(page =>
+      [...page.html.matchAll(/(?:seatMap|seatmap|showingId|showing_id|graphql|api\/|availability|reservation|seat|asiento)[^<]{0,120}/gi)]
+        .map(match => `${page.label}: ${match[0].slice(0, 110)}`)
+    )).slice(0, 60);
+
+    const inlineScriptFindings = unique(scriptEntries
+      .filter(entry => !entry.src && /seat|asiento|showing|ticket|availability|reservation|ajax|graphql|api/i.test(entry.inline))
+      .map(entry => {
+        const match = entry.inline.match(/.{0,70}(?:seat|asiento|showing|ticket|availability|reservation|ajax|graphql|api).{0,110}/i);
+        return match ? `${entry.page}: ${match[0].replace(/\s+/g, " ").slice(0, 180)}` : "";
       })
-      .filter(Boolean)).slice(0, 30);
+      .filter(Boolean)).slice(0, 40);
 
     const assetResults = await Promise.all(scriptUrls.map(async assetUrl => {
       try {
         const asset = await fetch(assetUrl, {
-          headers: { Accept: "application/javascript,text/javascript,*/*", "User-Agent": "CinemaFlow-Integration-Prototype/0.1" },
+          headers: { Accept: "application/javascript,text/javascript,*/*", "User-Agent": "CinemaFlow-Integration-Prototype/0.2" },
           cache: "no-store",
           signal: AbortSignal.timeout(8000),
         });
         if (!asset.ok) return { path: new URL(assetUrl).pathname, status: asset.status, bytes: 0, endpoints: [], signals: [] };
         const source = (await asset.text()).slice(0, 1_500_000);
-        const endpoints = unique([...source.matchAll(/["'`]((?:https?:)?\/\/[^"'`\s]+|\/?[A-Za-z0-9_./?=&-]*(?:api|ajax|seat|showing|ticket|reservation|availability|graphql)[A-Za-z0-9_./?=&-]*)["'`]/gi)]
-          .map(match => {
-            const found = sameOriginUrl(match[1], finalUrl);
-            return found?.pathname ?? null;
-          })
-          .filter((value): value is string => Boolean(value))).slice(0, 40);
+        const endpoints = unique([...source.matchAll(/["'`]((?:https?:)?\/\/[^"'\`\s]+|\/?[A-Za-z0-9_./?=&-]*(?:api|ajax|seat|showing|ticket|reservation|availability|graphql)[A-Za-z0-9_./?=&-]*)["'`]/gi)]
+          .map(match => sameOriginUrl(match[1], showing.finalUrl)?.pathname ?? null)
+          .filter((value): value is string => Boolean(value))).slice(0, 60);
         const signals = unique([...source.matchAll(/(?:seatMap|seatmap|seat[_-]?status|showingId|showing_id|availability|reservation|graphql|ajax)[^\n]{0,120}/gi)]
-          .map(match => match[0].slice(0, 120))).slice(0, 25);
+          .map(match => match[0].slice(0, 120))).slice(0, 35);
         return { path: new URL(assetUrl).pathname, status: asset.status, bytes: source.length, endpoints, signals };
       } catch {
         return { path: new URL(assetUrl).pathname, status: 0, bytes: 0, endpoints: [], signals: [] };
       }
     }));
 
-    const title = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]?.replace(/<[^>]+>/g, "").trim() ?? null;
     return NextResponse.json({
       provider: "caribbean-rd-discovery",
-      status: response.ok ? "source_reached" : "source_http_error",
-      httpStatus: response.status,
-      contentType: response.headers.get("content-type"),
-      finalPath: finalUrl.pathname,
-      title,
-      bytesInspected: html.length,
-      scriptTagCount: scriptTags.length,
-      scriptsInspected: assetResults.length,
-      listingPageStatus: listingResponse.status,
-      listingPagePath: new URL(listingResponse.url || listingUrl.toString()).pathname,
+      status: showing.response.ok ? "source_reached" : "source_http_error",
+      listing: pageSummary("listing", listingUrl, listing),
+      showing: isShowing ? pageSummary("showing", sourceUrl, showing) : null,
+      showingRedirectedToHomepage: isShowing && showing.finalUrl.pathname === "/",
       sessionCookieEstablished: Boolean(cookieHeader),
+      scriptTagCount: scriptEntries.length,
+      scriptsInspected: assetResults.length,
       formActions,
       relevantLinks,
       htmlSignals,
       inlineScriptFindings,
       scriptFindings: assetResults,
       inspectedAt: new Date().toISOString(),
-      note: "Protocol discovery only. Listing-page context is carried into the showing request; no seat availability is inferred.",
-    }, { status: response.ok ? 200 : 502, headers: { "Cache-Control": "no-store" } });
+      note: "Protocol discovery only. Both schedule and showing pages are inspected; no seat availability is inferred.",
+    }, { status: showing.response.ok ? 200 : 502, headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return NextResponse.json({
       provider: "caribbean-rd-discovery",
