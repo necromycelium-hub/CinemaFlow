@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Armchair, Check, ExternalLink, Minus, Plus, RefreshCw } from "lucide-react";
+import Link from "next/link";
+import { ArrowLeft, Check, ExternalLink, Minus, Plus, RefreshCw } from "lucide-react";
 
 type Seat = { id:string; label:string; status:"available"|"unavailable"|"reserved"|"broken"|"house"|"aisle"; kind?:string; distanceMeters?:number|null };
 type SeatMapData = { rows:{label:string;distanceRow?:number|null;seats:Seat[]}[]; screenLabel?:string; updatedAt:string; source:string; totalSeats?:number; availableSeats?:number; chartName?:string };
@@ -75,7 +76,7 @@ export default function SeatMapPage(){
   return <main className="map-page">
     <header className="map-topbar">
       <button className="map-back" onClick={back}><ArrowLeft size={17}/> <span>Volver</span></button>
-      <a className="map-brand" href="/"><span className="map-brand-icon">C</span> Cinema<span>Flow</span></a>
+      <Link className="map-brand" href="/"><span className="map-brand-icon">C</span> Cinema<span>Flow</span></Link>
       <button className="map-refresh" onClick={refresh} disabled={refreshing||!context}><RefreshCw size={15} className={refreshing?"spin":""}/> <span>Actualizar</span></button>
     </header>
 
