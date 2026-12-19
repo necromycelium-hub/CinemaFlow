@@ -82,7 +82,7 @@ export async function GET(request: NextRequest) {
     }
 
     const schema = payload.data.__schema;
-    const relevant = (field: SchemaField) => /seat|order|ticket|reservation|booking|cart|checkout|payment|showing/i.test(field.name);
+    const relevant = (field: { name: string }) => /seat|order|ticket|reservation|booking|cart|checkout|payment|showing/i.test(field.name);
     const queryFields = (schema.queryType?.fields ?? []).filter(relevant).map(field => ({
       name: field.name,
       args: (field.args ?? []).map(arg => ({ name: arg.name, type: unwrap(arg.type) })),
