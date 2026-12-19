@@ -19,6 +19,15 @@ type CinemaMovie = {
 };
 type Seat = { id: string; label: string; status: "available" | "unavailable" | "reserved" | "broken" | "house" | "aisle"; };
 type SeatMapData = { rows: { label: string; seats: Seat[] }[]; screenLabel?: string; updatedAt: string; source: string };
+type SeatInspection = {
+  status?: string;
+  directSeatPage?: { httpStatus?: number; contentType?: string; finalPath?: string; bytesInspected?: number } | null;
+  scriptsInspected?: number;
+  scriptTagCount?: number;
+  htmlSignals?: string[];
+  inlineScriptFindings?: string[];
+  scriptFindings?: { path: string; status: number; endpoints: string[]; signals: string[] }[];
+};
 
 const OFFICIAL_CINEMA = "https://rd.caribbeancinemas.com/";
 const posterUrl = (path?: string | null) => path || "";
@@ -60,6 +69,7 @@ export default function Home() {
   const [seatMapUrl, setSeatMapUrl] = useState("");
   const [seatMapLoading, setSeatMapLoading] = useState(false);
   const [seatMapError, setSeatMapError] = useState("");
+  const [seatInspection, setSeatInspection] = useState<SeatInspection | null>(null);
   const [chosenSeats, setChosenSeats] = useState<string[]>([]);
   const [favorites, setFavorites] = useState<string[]>([]);
   const [showFavorites, setShowFavorites] = useState(false);
@@ -81,11 +91,21 @@ export default function Home() {
     setSeatMap(null);
     setChosenSeats([]);
     setSeatMapError("");
+    setSeatInspection(null);
     setSeatMapLoading(true);
     try {
       const response = await fetch(`/api/seats?bookingUrl=${encodeURIComponent(bookingUrl)}`, { cache: "no-store" });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.reason || data.error || "El mapa real no está disponible.");
+      if (!response.ok) {
+        // The official seat page opens separately while CinemaFlow inspects its
+        // public page/scripts for the live availability transport.
+        try {
+          const inspectUrl = officialSeatMapUrl(bookingUrl);
+          const inspectionResponse = await fetch(`/api/seats/inspect?bookingUrl=${encodeURIComponent(inspectUrl)}`, { cache: "no-store" });
+          if (inspectionResponse.ok) setSeatInspection(await inspectionResponse.json());
+        } catch { /* Keep the primary provider message if discovery is unavailable. */ }
+        throw new Error(data.reason || data.error || "El mapa real no está disponible.");
+      }
       setSeatMap(data);
     } catch (e) {
       setSeatMapError(e instanceof Error ? e.message : "No se pudo consultar el mapa de asientos.");
@@ -215,7 +235,7 @@ export default function Home() {
                   {seatMapUrl && cinemaMovie?.showtimes.some(item => item.bookingUrl === seatMapUrl) && <div className="seat-explorer">
                     <div className="seat-explorer-head"><div><strong>Seat Explorer</strong><small>Mapa de asientos de esta función</small></div><button className="seat-refresh" onClick={()=>loadSeatMap(seatMapUrl)} disabled={seatMapLoading}><RefreshCw size={13}/> Actualizar</button></div>
                     {seatMapLoading && <div className="seat-feedback"><RefreshCw className="spin" size={15}/> Consultando disponibilidad real…</div>}
-                    {seatMapError && <div className="seat-feedback seat-warning"><strong>Mapa no disponible todavía</strong><span>{seatMapError}</span><small>No mostramos asientos de ejemplo ni inventamos disponibilidad. Puedes continuar en el checkout oficial.</small><button className="seat-official" onClick={()=>openOfficial(officialSeatMapUrl(seatMapUrl))}>Abrir mapa oficial <ExternalLink size={12}/></button></div>}
+                    {seatMapError && <div className="seat-feedback seat-warning"><strong>Mapa de disponibilidad en integración</strong><span>{seatMapError}</span><small>El mapa oficial se abre en otra pestaña. CinemaFlow está inspeccionando la página pública para conectar los estados reales; no mostramos asientos de ejemplo.</small><button className="seat-official" onClick={()=>openOfficial(officialSeatMapUrl(seatMapUrl))}>Abrir mapa oficial <ExternalLink size={12}/></button>{seatInspection && <div className="seat-diagnostics"><strong>Diagnóstico de la fuente</strong><span>Seat page: HTTP {seatInspection.directSeatPage?.httpStatus ?? "—"} · {seatInspection.directSeatPage?.contentType || "sin tipo de contenido"}</span><span>Scripts: {seatInspection.scriptTagCount ?? 0} encontrados · {seatInspection.scriptsInspected ?? 0} inspeccionados</span>{!!seatInspection.htmlSignals?.length && <span>Señales detectadas: {seatInspection.htmlSignals.slice(0,3).join(" · ")}</span>}{!!seatInspection.scriptFindings?.length && <span>Recursos analizados: {seatInspection.scriptFindings.map(item=>item.path).slice(0,3).join(", ")}</span>}</div>}</div>}
                     {seatMap && <><div className="seat-screen">{seatMap.screenLabel || "PANTALLA"}</div><div className="seat-map-live">
                       {seatMap.rows.map(row=><div className="seat-row-live" key={row.label}><span>{row.label}</span>{row.seats.map(seat=><button key={seat.id} title={`${seat.label}: ${seat.status}`} disabled={seat.status!=="available"} className={`seat-live ${seat.status} ${chosenSeats.includes(seat.id)?"chosen":""}`} onClick={()=>toggleSeat(seat)}>{seat.status==="aisle"?"":seat.label}</button>)}</div>)}
                     </div><div className="seat-legend-live"><span><i className="available"/>Disponible</span><span><i className="unavailable"/>Ocupado</span><span><i className="chosen"/>Tu selección</span></div><div className="seat-selection-foot"><span>{chosenSeats.length} asiento(s) seleccionado(s)</span><button className="seat-official" onClick={()=>openOfficial(seatMapUrl)}>Continuar compra oficial <ExternalLink size={12}/></button></div><small className="seat-timestamp">Consulta: {new Date(seatMap.updatedAt).toLocaleString("es-DO")} · {seatMap.source}. La disponibilidad puede cambiar antes de confirmar.</small></>}
