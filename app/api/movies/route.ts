@@ -17,10 +17,11 @@ export async function GET(request: NextRequest) {
       source: "Caribbean Cinemas public website",
     }, { status: 502 });
   }
-  const movies = new Map<string, { id: string; title: string; showtimeCount: number; cinemaCount: number }>();
+  const movies = new Map<string, { id: string; title: string; poster_path: string | null; showtimeCount: number; cinemaCount: number }>();
   successful.forEach(result => result.value.forEach(movie => {
     const key = movie.title.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-    const current = movies.get(key) ?? { id: key.replace(/[^a-z0-9]+/g, "-"), title: movie.title, showtimeCount: 0, cinemaCount: 0 };
+    const current = movies.get(key) ?? { id: key.replace(/[^a-z0-9]+/g, "-"), title: movie.title, poster_path: movie.poster_path ?? null, showtimeCount: 0, cinemaCount: 0 };
+    if (!current.poster_path && movie.poster_path) current.poster_path = movie.poster_path;
     current.showtimeCount += movie.showtimes.length;
     current.cinemaCount += 1;
     movies.set(key, current);
