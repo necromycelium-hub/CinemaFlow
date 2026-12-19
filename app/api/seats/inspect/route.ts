@@ -114,9 +114,22 @@ export async function GET(request: NextRequest) {
       }));
     });
 
-    const scriptUrls = unique(scriptEntries
-      .map(entry => entry.src ? sameOriginUrl(entry.src, entry.page === "listing" ? listing.finalUrl : entry.page === "seat-candidate" && seatCandidate ? seatCandidate.finalUrl : entry.page === "seat-page" && directSeatPage ? directSeatPage.finalUrl : showing.finalUrl)?.toString() : null)
-      .filter((value): value is string => Boolean(value))).slice(0, 20);
+    const resolveScriptUrl = (entry: typeof scriptEntries[number]) => {
+      if (!entry.src) return null;
+      const pageUrl = entry.page === "listing" ? listing.finalUrl : entry.page === "seat-candidate" && seatCandidate ? seatCandidate.finalUrl : entry.page === "seat-page" && directSeatPage ? directSeatPage.finalUrl : showing.finalUrl;
+      try {
+        const url = new URL(entry.src, pageUrl);
+        // Public first-party Caribbean assets may live on a dedicated CDN subdomain.
+        return url.protocol === "https:" && (url.hostname === "caribbeancinemas.com" || url.hostname.endsWith(".caribbeancinemas.com")) ? url.toString() : null;
+      } catch { return null; }
+    };
+    const scriptUrls = unique(scriptEntries.map(resolveScriptUrl).filter((value): value is string => Boolean(value))).slice(0, 30);
+    const scriptSources = unique(scriptEntries.map(entry => entry.src).filter((value): value is string => Boolean(value))).slice(0, 40);
+    const scriptHostnames = unique(scriptEntries.flatMap(entry => {
+      if (!entry.src) return [];
+      const pageUrl = entry.page === "listing" ? listing.finalUrl : entry.page === "seat-candidate" && seatCandidate ? seatCandidate.finalUrl : entry.page === "seat-page" && directSeatPage ? directSeatPage.finalUrl : showing.finalUrl;
+      try { return [new URL(entry.src, pageUrl).hostname]; } catch { return []; }
+    })).slice(0, 20);
 
     const formActions = unique(pages.flatMap(page =>
       [...page.html.matchAll(/<form\b[^>]*action=["']([^"']*)["'][^>]*>/gi)]
@@ -172,6 +185,10 @@ export async function GET(request: NextRequest) {
       directSeatPage: directSeatPage ? pageSummary("seat-page", sourceUrl, directSeatPage) : null,
       sessionCookieEstablished: Boolean(cookieHeader),
       scriptTagCount: scriptEntries.length,
+      scriptSourceCount: scriptSources.length,
+      scriptSources,
+      scriptHostnames,
+      inlineScriptCount: scriptEntries.filter(entry => !entry.src && entry.inline.trim()).length,
       scriptsInspected: assetResults.length,
       formActions,
       relevantLinks,
@@ -179,7 +196,7 @@ export async function GET(request: NextRequest) {
       inlineScriptFindings,
       scriptFindings: assetResults,
       inspectedAt: new Date().toISOString(),
-      note: "Protocol discovery only. Both schedule and showing pages are inspected; no seat availability is inferred.",
+      note: "Protocol discovery only. First-party Caribbean JavaScript assets are inspected, including approved CDN subdomains; third-party trackers are listed by host but not fetched. No seat availability is inferred.",
     }, { status: seatProbe.response.ok ? 200 : 502, headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return NextResponse.json({
