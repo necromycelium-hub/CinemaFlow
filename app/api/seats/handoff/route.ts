@@ -334,11 +334,21 @@ export async function POST(request: NextRequest) {
     const order = orderData?.addOrUpdateOrder?.order;
     const createdTickets = (order?.orderItems || [])
       .filter((item: { type?: string; ticket?: { id?: string | number; seatName?: string } }) => item.type === "ticket" && item.ticket?.id)
-      .map((item: { ticket: { id: string | number; seatName?: string } }) => ({ id: String(item.ticket.id), seatName: String(item.ticket.seatName || "").trim() }));
-    const expectedSeatNames = [...seatNames].sort((a,b)=>a.localeCompare(b));
-    const returnedSeatNames = createdTickets.map(ticket=>ticket.seatName).sort((a,b)=>a.localeCompare(b));
-    if (!order?.id || createdTickets.length !== seatNames.length || expectedSeatNames.some((name,index)=>name !== returnedSeatNames[index])) {
-      throw new Error("Caribbean no confirmó exactamente los asientos solicitados. No continúes con un checkout incompleto.");
+      .map((item: { ticket: { id: string | number; seatName?: string; ticketTypeId?: string | number } }) => ({
+        id: String(item.ticket.id),
+        seatName: String(item.ticket.seatName || "").trim(),
+        ticketTypeId: String(item.ticket.ticketTypeId ?? ""),
+      }));
+    const expectedTickets = ticketSelections.map(ticket => `${ticket.seatName}::${ticket.ticketTypeId}`).sort();
+    const returnedTickets = createdTickets.map(ticket => `${ticket.seatName}::${ticket.ticketTypeId}`).sort();
+    const uniqueTicketIds = new Set(createdTickets.map(ticket => ticket.id));
+    if (
+      !order?.id ||
+      createdTickets.length !== ticketSelections.length ||
+      uniqueTicketIds.size !== createdTickets.length ||
+      expectedTickets.some((ticket,index) => ticket !== returnedTickets[index])
+    ) {
+      throw new Error("Caribbean no confirmó exactamente los asientos y tipos de entrada solicitados. No continúes con un checkout incompleto.");
     }
 
     // Caribbean's observed guest checkout continues through /checkout/items/
