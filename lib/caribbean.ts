@@ -103,6 +103,8 @@ export async function fetchCinemaShowtimes(cinema: CaribbeanCinema, requestedDat
 
   let currentDate: string | null = null;
   let currentMovie = "";
+  let foundDateBlock = false;
+  let sourceShowtimeLinks = 0;
   const results = new Map<string, CaribbeanShowtime[]>();
 
   for (let index = 0; index < headings.length; index++) {
@@ -113,6 +115,7 @@ export async function fetchCinemaShowtimes(cinema: CaribbeanCinema, requestedDat
     const parsedDate = dateToIso(label);
 
     if (parsedDate) {
+      foundDateBlock = true;
       currentDate = parsedDate;
       currentMovie = "";
       continue;
@@ -126,6 +129,7 @@ export async function fetchCinemaShowtimes(cinema: CaribbeanCinema, requestedDat
     // Movie titles are headings inside each cinema's schedule. The cinema heading
     // and page title are ignored because they do not have showtime links.
     const links = [...segment.matchAll(/<a\b[^>]*href\s*=\s*["']([^"']*\/checkout\/showing\/[^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi)];
+    sourceShowtimeLinks += links.length;
     if (links.length) {
       if (label && !/^(showtimes?|coming soon)$/i.test(label)) currentMovie = label;
       if (!currentDate || currentDate !== requestedDate || !currentMovie) continue;
@@ -142,6 +146,10 @@ export async function fetchCinemaShowtimes(cinema: CaribbeanCinema, requestedDat
       // Leave the title unset until a date block is reached.
       currentMovie = "";
     }
+  }
+
+  if (!foundDateBlock || sourceShowtimeLinks === 0) {
+    throw new CaribbeanSourceError("Could not find the expected date and checkout links on " + cinema.name + " public showtimes page.");
   }
 
   return [...results.entries()].map(([title, showtimes]) => ({
