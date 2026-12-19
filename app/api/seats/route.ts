@@ -23,19 +23,21 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "The official showing URL does not contain a recognized Dominican showing ID." }, { status: 400 });
   }
 
-  // RD's public site exposes stable showing identifiers, but its seat-map
-  // transport has not yet been verified. Keep this endpoint fail-closed:
-  // never substitute a PR API response, a sample layout, or inferred seats.
+  // The official Dominican seat route is known. The live transport that
+  // supplies seat states is still under investigation. Fail closed: never
+  // substitute another country's API, a sample layout, or inferred seats.
+  const seatMapUrl = `https://rd.caribbeancinemas.com/${showing.cinemaSlug}/checkout/seats/${showing.showingId}/`;
   return NextResponse.json({
     provider: "caribbean-rd-seat-map",
     status: "provider_pending",
-    reason: "We identified the official showing. We are still verifying the Dominican Republic seat-availability transport; no seat status is guessed or substituted.",
+    reason: "The official Dominican seat-map route is identified. The live seat-state transport is still being reverse-engineered; no availability is inferred.",
     cinemaSlug: showing.cinemaSlug,
     movieSlug: showing.movieSlug,
     showingId: showing.showingId,
     updatedAt: null,
     seats: null,
     bookingUrl: showing.bookingUrl,
+    seatMapUrl,
   }, {
     status: 503,
     headers: { "Cache-Control": "no-store" },
