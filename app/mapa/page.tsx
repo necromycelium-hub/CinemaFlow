@@ -26,6 +26,7 @@ export default function SeatMapPage(){
   const [section,setSection]=useState<"all"|"front"|"middle"|"back">("all");
   const [error,setError]=useState("");
   const [refreshing,setRefreshing]=useState(false);
+  const [refreshNotice,setRefreshNotice]=useState("");
 
   useEffect(()=>{
     try {
@@ -67,15 +68,19 @@ export default function SeatMapPage(){
 
   const refresh=async()=>{
     if(!context?.bookingUrl) return;
-    setRefreshing(true);setError("");
+    setRefreshing(true);setError("");setRefreshNotice("");
     try{
       const r=await fetch(`/api/seats?bookingUrl=${encodeURIComponent(context.bookingUrl)}`,{cache:"no-store"});
       const d=await r.json();
       if(!r.ok) throw new Error(d.reason||d.error||"No se pudo actualizar el mapa.");
-      setMap(d);setSelected([]);
+      const availableIds=new Set<string>((d.rows||[]).flatMap((row:{seats?:Seat[]})=>(row.seats||[]).filter((seat:Seat)=>seat.status==="available").map((seat:Seat)=>seat.id)));
+      const retained=selected.filter(id=>availableIds.has(id));
+      const removed=selected.length-retained.length;
+      setMap(d);setSelected(retained);
       sessionStorage.setItem("cinemaflow:seatmap",JSON.stringify(d));
-      sessionStorage.removeItem("cinemaflow:selected");
-    }catch(e){setError(e instanceof Error?e.message:"No se pudo actualizar.");}
+      sessionStorage.setItem("cinemaflow:selected",JSON.stringify(retained));
+      setRefreshNotice(removed?`${removed} asiento(s) de tu selección ya no aparecen disponibles y se quitaron.`:"Mapa actualizado. Conservamos tus asientos seleccionados que siguen disponibles.");
+    }catch(e){setError(e instanceof Error?e.message:"No se pudo actualizar.");setRefreshNotice("");}
     finally{setRefreshing(false);}
   };
 
@@ -98,6 +103,7 @@ export default function SeatMapPage(){
     </section>
 
     {error&&<div className="map-error">{error}</div>}
+    {refreshNotice&&<div className="map-refresh-notice" role="status">{refreshNotice}</div>}
     {!map&&!error&&<div className="map-loading"><RefreshCw className="spin"/> Recuperando mapa…</div>}
 
     {map&&<>
@@ -131,10 +137,10 @@ export default function SeatMapPage(){
       </section>
 
       <section className="map-bottom">
-        <div className="map-picked"><div className="map-check"><Check size={16}/></div><div><strong>{selected.length?selected.length+" asiento(s) seleccionado(s)":"Selecciona tus asientos"}</strong><span>{selected.length? "Tu selección está lista para continuar.":"Los asientos se confirman en la plataforma oficial."}</span></div></div>
-        <a className="map-continue" href={context?.bookingUrl?officialUrl(context.bookingUrl):"https://rd.caribbeancinemas.com/"} target="_blank" rel="noreferrer">Continuar en Caribbean <ExternalLink size={15}/></a>
+        <div className="map-picked"><div className="map-check"><Check size={16}/></div><div><strong>{selected.length?selected.length+" asiento(s) seleccionado(s)":"Selecciona tus asientos"}</strong><span>{selected.length? "Selección local; todavía no está reservada.":"Los asientos se confirman en la plataforma oficial."}</span></div></div>
+        <a className="map-continue" href={context?.bookingUrl?officialUrl(context.bookingUrl):"https://rd.caribbeancinemas.com/"} target="_blank" rel="noreferrer">Abrir mapa oficial <ExternalLink size={15}/></a>
       </section>
-      <p className="map-disclaimer">Consulta: {new Date(map.updatedAt).toLocaleString("es-DO")} · {map.source}. La disponibilidad puede cambiar antes de confirmar la compra.</p>
+      <p className="map-disclaimer">CinemaFlow todavía no puede enviar los asientos seleccionados al checkout de Caribbean; tendrás que confirmarlos allí. Consulta: {new Date(map.updatedAt).toLocaleString("es-DO")} · {map.source}. La disponibilidad puede cambiar antes de confirmar la compra.</p>
     </>}
   </main>;
 }
