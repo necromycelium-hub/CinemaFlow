@@ -1,0 +1,162 @@
+const BASE_URL = "https://rd.caribbeancinemas.com/";
+const CACHE_SECONDS = 900;
+
+export type CaribbeanCinema = {
+  id: string;
+  name: string;
+  city: string;
+  showtimesUrl: string;
+  cinemaUrl: string;
+};
+
+export type CaribbeanShowtime = {
+  date: string;
+  start: string;
+  bookingUrl: string;
+  movieTitle: string;
+};
+
+export type CaribbeanMovie = {
+  id: string;
+  title: string;
+  showtimes: CaribbeanShowtime[];
+};
+
+export class CaribbeanSourceError extends Error {
+  constructor(message: string, public status = 502) {
+    super(message);
+    this.name = "CaribbeanSourceError";
+  }
+}
+
+// These are cinema pages verified on Caribbean Cinemas' own Dominican Republic site.
+// Slugs are source identifiers, not generated IDs.
+export const CINEMAS: CaribbeanCinema[] = [
+  { id: "sambil", name: "Sambil", city: "Santo Domingo", showtimesUrl: "sambil/showtimes/", cinemaUrl: "sambil/" },
+  { id: "agora-mall", name: "Ágora", city: "Santo Domingo", showtimesUrl: "agora-mall/showtimes/", cinemaUrl: "agora-mall/" },
+  { id: "downtown-center", name: "Downtown Center", city: "Santo Domingo", showtimesUrl: "downtown-center/showtimes/", cinemaUrl: "downtown-center/" },
+  { id: "plaza-duarte", name: "Plaza Duarte", city: "Santo Domingo", showtimesUrl: "plaza-duarte/showtimes/", cinemaUrl: "plaza-duarte/" },
+  { id: "coral-mall", name: "Coral Mall", city: "Santo Domingo Este", showtimesUrl: "coral-mall/showtimes/", cinemaUrl: "coral-mall/" },
+  { id: "novo-centro-vip", name: "Novo-Centro VIP", city: "Santo Domingo", showtimesUrl: "novocentro-vip/showtimes/", cinemaUrl: "novocentro-vip/" },
+  { id: "palmares-at-san-francisco", name: "Palmares at San Francisco", city: "San Francisco de Macorís", showtimesUrl: "palmares-at-san-francisco/showtimes/", cinemaUrl: "palmares-at-san-francisco/" },
+  { id: "multiplaza-la-romana", name: "Multiplaza La Romana", city: "La Romana", showtimesUrl: "multiplaza-la-romana/showtimes/", cinemaUrl: "multiplaza-la-romana/" },
+  { id: "multiplaza-higuey", name: "Multiplaza Higüey", city: "Higüey", showtimesUrl: "multiplaza-higuey/showtimes/", cinemaUrl: "multiplaza-higuey/" },
+  { id: "bavaro", name: "Bávaro", city: "Punta Cana", showtimesUrl: "bavaro/showtimes/", cinemaUrl: "bavaro/" },
+  { id: "plaza-internacional-santiago", name: "Plaza Internacional Santiago", city: "Santiago", showtimesUrl: "plaza-internacional-santiago/showtimes/", cinemaUrl: "plaza-internacional-santiago/" },
+  { id: "colinas-mall", name: "Colinas Mall", city: "Santiago", showtimesUrl: "colinas-mall/showtimes/", cinemaUrl: "colinas-mall/" },
+  { id: "san-juan-de-la-maguana", name: "San Juan de la Maguana", city: "San Juan de la Maguana", showtimesUrl: "san-juan-de-la-maguana/showtimes/", cinemaUrl: "san-juan-de-la-maguana/" },
+];
+
+const MONTHS: Record<string, string> = {
+  january: "01", february: "02", march: "03", april: "04", may: "05", june: "06",
+  july: "07", august: "08", september: "09", october: "10", november: "11", december: "12",
+};
+
+function decodeHtml(value: string) {
+  return value
+    .replace(/&nbsp;|&#160;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#0*39;|&apos;/gi, "'")
+    .replace(/&ndash;/gi, "–")
+    .replace(/&mdash;/gi, "—")
+    .replace(/&#(\d+);/g, (_, n: string) => String.fromCodePoint(Number(n)))
+    .replace(/&#x([\da-f]+);/gi, (_, n: string) => String.fromCodePoint(parseInt(n, 16)));
+}
+
+function textOnly(html: string) {
+  return decodeHtml(html.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " "))
+    .replace(/\s+/g, " ").trim();
+}
+
+function dateToIso(value: string): string | null {
+  const match = value.match(/(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+([A-Za-z]+)\s+(\d{1,2}),?\s+(\d{4})/i);
+  if (!match) return null;
+  const month = MONTHS[match[1].toLowerCase()];
+  if (!month) return null;
+  return `${match[3]}-${month}-${match[2].padStart(2, "0")}`;
+}
+
+export function officialBookingUrl(raw: string): string | null {
+  try {
+    const url = new URL(raw, BASE_URL);
+    const host = url.hostname.toLowerCase();
+    if (url.protocol !== "https:" || !(host === "rd.caribbeancinemas.com" || host === "caribbeancinemas.com" || host.endsWith(".caribbeancinemas.com") || host === "caribbeanpay.com" || host.endsWith(".caribbeanpay.com"))) return null;
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchCinemaShowtimes(cinema: CaribbeanCinema, requestedDate: string): Promise<CaribbeanMovie[]> {
+  const url = new URL(cinema.showtimesUrl, BASE_URL);
+  const response = await fetch(url, {
+    headers: { Accept: "text/html", "User-Agent": "CinemaFlow/1.0 (+https://cinemaflow-senlie.vercel.app)" },
+    next: { revalidate: CACHE_SECONDS },
+    signal: AbortSignal.timeout(12000),
+  });
+  if (!response.ok) throw new CaribbeanSourceError(`Caribbean Cinemas returned HTTP ${response.status} for ${cinema.name}.`, response.status === 404 ? 404 : 502);
+
+  const html = await response.text();
+  const headings = [...html.matchAll(/<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1\s*>/gi)];
+  if (!headings.length) throw new CaribbeanSourceError(`The public showtimes page for ${cinema.name} changed its format.`);
+
+  let currentDate: string | null = null;
+  let currentMovie = "";
+  const results = new Map<string, CaribbeanShowtime[]>();
+
+  for (let index = 0; index < headings.length; index++) {
+    const heading = headings[index];
+    const label = textOnly(heading[2]);
+    const nextStart = headings[index + 1]?.index ?? html.length;
+    const segment = html.slice((heading.index ?? 0) + heading[0].length, nextStart);
+    const parsedDate = dateToIso(label);
+
+    if (parsedDate) {
+      currentDate = parsedDate;
+      currentMovie = "";
+      continue;
+    }
+
+    if (/^(showtimes?|coming soon|showtime quick selector|footer|now playing)$/i.test(label)) {
+      currentMovie = "";
+      continue;
+    }
+
+    // Movie titles are headings inside each cinema's schedule. The cinema heading
+    // and page title are ignored because they do not have showtime links.
+    const links = [...segment.matchAll(/<a\b[^>]*href\s*=\s*["']([^"']*\/checkout\/showing\/[^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi)];
+    if (links.length) {
+      if (label && !/^(showtimes?|coming soon)$/i.test(label)) currentMovie = label;
+      if (!currentDate || currentDate !== requestedDate || !currentMovie) continue;
+      const key = currentMovie;
+      const entries = results.get(key) ?? [];
+      for (const link of links) {
+        const start = textOnly(link[2]);
+        const bookingUrl = officialBookingUrl(link[1]);
+        if (!bookingUrl || !/\b\d{1,2}:\d{2}\s*(?:am|pm)\b/i.test(start)) continue;
+        entries.push({ date: currentDate, start, bookingUrl, movieTitle: currentMovie });
+      }
+      results.set(key, entries);
+    } else if (label && !currentDate && !/^(showtimes?|coming soon|showtime quick selector)$/i.test(label)) {
+      // Leave the title unset until a date block is reached.
+      currentMovie = "";
+    }
+  }
+
+  return [...results.entries()].map(([title, showtimes]) => ({
+    id: `${cinema.id}:${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
+    title,
+    showtimes,
+  }));
+}
+
+export function findCinema(id: string) {
+  return CINEMAS.find(cinema => cinema.id === id) ?? null;
+}
+
+export function todayInDominicanRepublic() {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Santo_Domingo", year: "numeric", month: "2-digit", day: "2-digit",
+  }).format(new Date());
+}
