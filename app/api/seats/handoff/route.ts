@@ -262,20 +262,22 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const body = await request.json().catch(() => null) as { bookingUrl?: string; seatIds?: unknown; seatSelections?: unknown } | null;
-  if (!body || typeof body.bookingUrl !== "string" || (!Array.isArray(body.seatIds) && !Array.isArray(body.seatSelections))) {
+  const body = await request.json().catch(() => null) as { bookingUrl?: string; seatSelections?: unknown } | null;
+  if (!body || typeof body.bookingUrl !== "string" || !Array.isArray(body.seatSelections)) {
     return NextResponse.json({ error: "Se necesita una función y una selección de asientos válida." }, { status: 400 });
   }
   const showing = parseShowing(body.bookingUrl);
   if (!showing) return NextResponse.json({ error: "La función no pertenece a una sucursal dominicana compatible." }, { status: 400 });
-  const rawSelections = Array.isArray(body.seatSelections) ? body.seatSelections as { seatId?: unknown; ticketTypeId?: unknown }[] : (body.seatIds as unknown[]).map(seatId => ({ seatId, ticketTypeId: null }));
-  const validSelections = rawSelections.filter(item =>
-    typeof item.seatId === "string" && item.seatId.trim().length > 0 &&
-    (item.ticketTypeId === null || item.ticketTypeId === undefined || (typeof item.ticketTypeId === "string" && item.ticketTypeId.trim().length > 0))
-  );
-  const seatIds = [...new Set(validSelections.map(item => (item.seatId as string).trim()))];
-  const hasMissingTicketType = Array.isArray(body.seatSelections) && validSelections.some(item => typeof item.ticketTypeId !== "string");
-  if (!seatIds.length || seatIds.length > 10 || validSelections.length !== rawSelections.length || validSelections.length !== seatIds.length || hasMissingTicketType) {
+  const rawSelections = body.seatSelections as unknown[];
+  const validSelections = rawSelections.flatMap(value => {
+    if (!value || typeof value !== "object") return [];
+    const item = value as { seatId?: unknown; ticketTypeId?: unknown };
+    if (typeof item.seatId !== "string" || !item.seatId.trim()) return [];
+    if (typeof item.ticketTypeId !== "string" || !/^\\d+$/.test(item.ticketTypeId.trim())) return [];
+    return [{ seatId: item.seatId.trim(), ticketTypeId: item.ticketTypeId.trim() }];
+  });
+  const seatIds = [...new Set(validSelections.map(item => item.seatId))];
+  if (!seatIds.length || seatIds.length > 10 || validSelections.length !== rawSelections.length || validSelections.length !== seatIds.length) {
     return NextResponse.json({ error: "Selecciona entre 1 y 10 asientos únicos y asigna un tipo de entrada a cada uno." }, { status: 400 });
   }
 
@@ -325,6 +327,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Uno o más asientos dejaron de estar disponibles. Actualizamos el mapa; revisa tu selección." }, { status: 409 });
     }
     const seatNames = chosen.map(seat => String(seat!.name).trim());
+    if (new Set(seatNames.map(name => name.toLocaleUpperCase("en-US"))).size !== seatNames.length) {
+      throw new Error("Caribbean devolvió nombres de asiento duplicados; no crearemos una orden ambigua.");
+    }
     const chosenSeats = new Map(seatIds.map((id,index)=>[id,seatNames[index]]));
 
     const config = bootstrap.data.addOrUpdateClientConfig.clientConfig;
@@ -343,9 +348,9 @@ export async function POST(request: NextRequest) {
       || eligibleTypes[0];
     if (!ticketType) throw new Error("Esta función no tiene tipos de entrada disponibles.");
     const ticketSelections = validSelections.map(item => {
-      const selectedType = item.ticketTypeId ? eligibleTypes.find((type: { id: string | number }) => String(type.id) === String(item.ticketTypeId)) : ticketType;
+      const selectedType = eligibleTypes.find((type: { id: string | number }) => String(type.id) === item.ticketTypeId);
       if (!selectedType) throw new Error("Uno de los tipos de entrada ya no está disponible para esta función.");
-      return { seatName: chosenSeats.get(item.seatId as string)!, ticketTypeId: String(selectedType.id) };
+      return { seatName: chosenSeats.get(item.seatId)!, ticketTypeId: String(selectedType.id) };
     });
 
     // The mutation is intentionally executed only from this explicit user POST.
@@ -353,7 +358,8 @@ export async function POST(request: NextRequest) {
     const orderInput = makeOrderInput(showing.showingId, ticketSelections);
     const orderData = await graphQL(ORDER_MUTATION, { orderInput }, sessionHeaders, cookieJar);
     const order = orderData?.addOrUpdateOrder?.order;
-    const createdTickets: { id: string; seatName: string; ticketTypeId: string }[] = (order?.orderItems || [])
+    const orderItems = Array.isArray(order?.orderItems) ? order.orderItems : [];
+    const createdTickets: { id: string; seatName: string; ticketTypeId: string }[] = orderItems
       .filter((item: { type?: string; ticket?: { id?: string | number; seatName?: string; ticketTypeId?: string | number } }) => item.type === "ticket" && item.ticket?.id)
       .map((item: { ticket: { id: string | number; seatName?: string; ticketTypeId?: string | number } }) => ({
         id: String(item.ticket.id),
@@ -365,6 +371,9 @@ export async function POST(request: NextRequest) {
     const uniqueTicketIds = new Set(createdTickets.map(ticket => ticket.id));
     if (
       !order?.id ||
+      String(order.siteId) !== String(showing.cinema.siteId) ||
+      orderItems.length !== ticketSelections.length ||
+      orderItems.some((item: { type?: string }) => item.type !== "ticket") ||
       createdTickets.length !== ticketSelections.length ||
       uniqueTicketIds.size !== createdTickets.length ||
       expectedTickets.some((ticket,index) => ticket !== returnedTickets[index])
