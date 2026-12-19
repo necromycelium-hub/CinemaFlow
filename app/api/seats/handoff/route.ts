@@ -5,20 +5,20 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 const GRAPHQL_URL = "https://rd.caribbeancinemas.com/graphql";
-const SEAT_CHART_QUERY = `
+const SEAT_CHART_QUERY = \`
   query ($showingId: ID!, $orderId: ID) {
     seatChartForShowing(showingId: $showingId, orderId: $orderId) {
       seatChart
     }
   }
-`;
+\`;
 
 function parseShowing(raw: string) {
   const safe = officialBookingUrl(raw);
   if (!safe) return null;
   const url = new URL(safe);
   if (url.hostname !== "rd.caribbeancinemas.com") return null;
-  const match = url.pathname.match(/^\\/([^/]+)\\/checkout\\/showing\\/[^/]+\\/(\\d+)\\/?$/);
+  const match = url.pathname.match(/^\/([^/]+)\/checkout\/showing\/[^/]+\/(\d+)\/?$/);
   if (!match) return null;
   const cinema = CINEMAS.find(item => item.id === match[1]);
   if (!cinema) return null;
@@ -47,7 +47,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Selecciona entre 1 y 10 asientos únicos." }, { status: 400 });
   }
 
-  const seatMapUrl = `https://rd.caribbeancinemas.com/${showing.cinema.id}/checkout/seats/${showing.showingId}/`;
+  const seatMapUrl = \`https://rd.caribbeancinemas.com/\${showing.cinema.id}/checkout/seats/\${showing.showingId}/\`;
   const headers = {
     Accept: "application/json",
     "Content-Type": "application/json",
@@ -70,7 +70,7 @@ export async function POST(request: NextRequest) {
       signal: AbortSignal.timeout(15000),
     });
     const payload = await response.json().catch(() => null);
-    if (!response.ok || !payload) throw new Error(`Caribbean respondió HTTP ${response.status}.`);
+    if (!response.ok || !payload) throw new Error(\`Caribbean respondió HTTP \${response.status}.\`);
     if (payload.errors?.length) throw new Error(payload.errors.map((item: { message?: string }) => item.message || "Error GraphQL").join("; "));
     const rawChart = payload.data?.seatChartForShowing?.seatChart;
     if (!rawChart) throw new Error("Caribbean no devolvió el mapa actual de la función.");
@@ -82,9 +82,6 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Uno o más asientos ya no están disponibles. Actualiza el mapa antes de continuar." }, { status: 409 });
     }
 
-    // No order, ticket, reservation, ticket type, or payment mutation is made here.
-    // Caribbean's browser session is isolated from this server request, so we
-    // deliberately do not pretend that selected seats have been transferred.
     return NextResponse.json({
       status: "validated",
       selectedSeats: chosen.map(seat => String(seat?.name ?? "")),
