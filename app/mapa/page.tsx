@@ -97,9 +97,11 @@ export default function SeatMapPage(){
       const availableIds=new Set<string>((d.rows||[]).flatMap((row:{seats?:Seat[]})=>(row.seats||[]).filter((seat:Seat)=>seat.status==="available").map((seat:Seat)=>seat.id)));
       const retained=selected.filter(id=>availableIds.has(id));
       const removed=selected.length-retained.length;
-      setMap(d);setSelected(retained);
+      const retainedChoices=Object.fromEntries(Object.entries(ticketChoices).filter(([id])=>retained.includes(id)));
+      setMap(d);setSelected(retained);setTicketChoices(retainedChoices);
       sessionStorage.setItem("cinemaflow:seatmap",JSON.stringify(d));
       sessionStorage.setItem("cinemaflow:selected",JSON.stringify(retained));
+      sessionStorage.setItem("cinemaflow:ticket-choices",JSON.stringify(retainedChoices));
       setRefreshNotice(removed?`${removed} asiento(s) de tu selección ya no aparecen disponibles y se quitaron.`:"Mapa actualizado. Conservamos tus asientos seleccionados que siguen disponibles.");
     }catch(e){setError(e instanceof Error?e.message:"No se pudo actualizar.");setRefreshNotice("");}
     finally{setRefreshing(false);}
@@ -119,11 +121,20 @@ export default function SeatMapPage(){
       });
       const result=await response.json();
       if(!response.ok) throw new Error(result.error||"No se pudo transferir la selección a Caribbean.");
-      if(!result.checkoutUrl||!result.ticketId||!Array.isArray(result.tickets)||result.tickets.length!==selected.length||String(result.ticketId)!==String(result.tickets[0]?.id)) throw new Error("Caribbean no confirmó todos los tickets y su identificador de checkout; no abriremos un checkout incompleto.");
+      const checkoutUrl = typeof result.checkoutUrl === "string" ? new URL(result.checkoutUrl) : null;
+      const bookingUrl = new URL(context.bookingUrl);
+      const showingMatch = bookingUrl.pathname.match(/^\\/([^/]+)\\/checkout\\/showing\\/[^/]+\\/(\\d+)\\/?$/);
+      const expectedPath = showingMatch ? `/${showingMatch[1]}/checkout/seats/${showingMatch[2]}/` : "";
+      const expectedTickets = selectedDetails.map(seat => `${seat.label}::${ticketChoices[seat.id]}`).sort();
+      const returnedTickets = Array.isArray(result.tickets) ? result.tickets.map((ticket:{id:string|number;seatName:string;ticketTypeId:string|number}) => `${String(ticket.seatName).trim()}::${String(ticket.ticketTypeId)}`).sort() : [];
+      const ticketIds = Array.isArray(result.tickets) ? result.tickets.map((ticket:{id:string|number}) => String(ticket.id)) : [];
+      if(result.status!=="created"||!result.orderId||!result.ticketId||!checkoutUrl||checkoutUrl.protocol!=="https:"||checkoutUrl.hostname!=="rd.caribbeancinemas.com"||checkoutUrl.pathname!==expectedPath||!showingMatch||!Array.isArray(result.tickets)||result.tickets.length!==selected.length||new Set(ticketIds).size!==ticketIds.length||String(result.ticketId)!==ticketIds[0]||expectedTickets.some((ticket,index)=>ticket!==returnedTickets[index])) {
+        throw new Error("Caribbean no confirmó exactamente tu orden, asientos y tipos de entrada. Conservamos tu selección para que puedas intentarlo otra vez.");
+      }
       sessionStorage.removeItem("cinemaflow:selected");
       sessionStorage.removeItem("cinemaflow:ticket-choices");
-      officialWindow.location.href=result.checkoutUrl;
-      setRefreshNotice(`Caribbean confirmó ${result.tickets.length} ticket(s): ${result.tickets.map((ticket:{seatName:string})=>ticket.seatName).join(" · ")}. Continúa en el checkout oficial.`);
+      officialWindow.location.href=checkoutUrl.toString();
+      setRefreshNotice(`Caribbean confirmó la orden ${result.orderId} y ${result.tickets.length} ticket(s): ${result.tickets.map((ticket:{seatName:string})=>ticket.seatName).join(" · ")}. Continúa en el checkout oficial.`);
     }catch(e){officialWindow.close();setError(e instanceof Error?e.message:"No se pudo preparar la salida a Caribbean.");}
     finally{setHandoffLoading(false);}
   };
