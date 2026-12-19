@@ -42,7 +42,7 @@ export const CINEMAS: CaribbeanCinema[] = [
   { id: "multiplaza-la-romana", name: "Multiplaza La Romana", city: "La Romana", showtimesUrl: "multiplaza-la-romana/showtimes/", cinemaUrl: "multiplaza-la-romana/" },
   { id: "multiplaza-higuey", name: "Multiplaza Higüey", city: "Higüey", showtimesUrl: "multiplaza-higuey/showtimes/", cinemaUrl: "multiplaza-higuey/" },
   { id: "bavaro", name: "Bávaro", city: "Punta Cana", showtimesUrl: "bavaro/showtimes/", cinemaUrl: "bavaro/" },
-  { id: "plaza-internacional-santiago", name: "Plaza Internacional Santiago", city: "Santiago", showtimesUrl: "plaza-internacional-santiago/showtimes/", cinemaUrl: "plaza-internacional-santiago/" },
+  { id: "plaza-internacional-santiago", name: "Plaza Internacional Santiago", city: "Santiago", showtimesUrl: "plaza-internacional-santiago/cartelera/", cinemaUrl: "plaza-internacional-santiago/" },
   { id: "colinas-mall", name: "Colinas Mall", city: "Santiago", showtimesUrl: "colinas-mall/showtimes/", cinemaUrl: "colinas-mall/" },
   { id: "san-juan-de-la-maguana", name: "San Juan de la Maguana", city: "San Juan de la Maguana", showtimesUrl: "san-juan-de-la-maguana/showtimes/", cinemaUrl: "san-juan-de-la-maguana/" },
 ];
