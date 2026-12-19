@@ -22,8 +22,12 @@ type SeatMapData = { rows: { label: string; seats: Seat[] }[]; screenLabel?: str
 type SeatInspection = {
   status?: string;
   directSeatPage?: { httpStatus?: number; contentType?: string; finalPath?: string; bytesInspected?: number } | null;
+  seatProbe?: { httpStatus?: number; contentType?: string; finalPath?: string; bytesInspected?: number } | null;
   scriptsInspected?: number;
   scriptTagCount?: number;
+  scriptSourceCount?: number;
+  scriptHostnames?: string[];
+  inlineScriptCount?: number;
   htmlSignals?: string[];
   inlineScriptFindings?: string[];
   scriptFindings?: { path: string; status: number; endpoints: string[]; signals: string[] }[];
