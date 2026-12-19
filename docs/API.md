@@ -1,21 +1,21 @@
 # Internal API
 
-CinemaFlow exposes read-only catalog endpoints through a server-side provider adapter. Provider credentials are never sent to the browser.
+CinemaFlow reads public cinema data directly from the Dominican Republic website operated by Caribbean Cinemas. No AMODB key, account, or external cinema-data API is required.
 
 ## GET /api/health
-Returns application health, deployment environment, catalog provider configuration status, and booking capability. It never returns credentials. `catalogConfigured` is false until `AMODB_KEY` is set in the Vercel project environment.
+Returns application health, deployment environment, the direct Caribbean public-site source, and booking capability. `externalApiKeyRequired` is always false.
 
 ## GET /api/cinemas
-Returns the Caribbean Cinemas directory in the Dominican Republic from the configured AMODB provider. Responses are cached for up to 24 hours.
+Returns the maintained registry of supported public Caribbean Cinemas locations in the Dominican Republic, including their official cinema URLs.
 
-## GET /api/movies
-Returns the provider's Dominican Republic now-playing catalog. Responses are cached for up to 30 minutes.
+## GET /api/movies?date=YYYY-MM-DD
+Reads the supported cinema showtimes pages for the selected date and aggregates the movie titles and published showtime counts. Defaults to today's date in the Dominican Republic. Partial coverage is reported through `cinemasRead` and `cinemasTotal`.
 
-## GET /api/screenings?cinemaId=<id>&date=YYYY-MM-DD
-Returns provider-published movie listings and showtimes for a cinema and date. Responses are cached for up to 30 minutes. Invalid cinema IDs or dates return HTTP 400.
+## GET /api/screenings?cinemaId=<slug>&date=YYYY-MM-DD
+Reads one cinema's public showtimes page and returns its published movies, local showtime strings, and official checkout links. Cinema IDs are source slugs from the maintained registry. Invalid IDs or dates return HTTP 400.
+
+## Source and caching
+The server fetches pages from `https://rd.caribbeancinemas.com`. Individual showtime pages are cached for up to 15 minutes; the cinema registry is cached for up to 24 hours. If the upstream page is unavailable or its markup changes, the endpoint returns an error rather than fabricating data.
 
 ## Booking boundary
-CinemaFlow does not hold seats, issue tickets, process payments, or confirm reservations. A showtime handoff opens a validated official Caribbean Cinemas / CaribbeanPay URL when supplied by the provider; otherwise it opens the official Caribbean Cinemas destination. The customer completes the purchase on the operator's platform.
-
-## Provider configuration
-Set `AMODB_KEY` as an encrypted Vercel environment variable for Production, Preview, and Development as appropriate. Never commit the key or expose it through a `NEXT_PUBLIC_*` variable.
+Showtime URLs are extracted from the official public page and accepted only when their hostname belongs to Caribbean Cinemas or CaribbeanPay. CinemaFlow does not hold seats, issue tickets, process payments, or confirm reservations. The customer completes the purchase on the operator's platform.
