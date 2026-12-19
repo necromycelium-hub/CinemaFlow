@@ -123,7 +123,13 @@ export async function GET(request: NextRequest) {
         return url.protocol === "https:" && (url.hostname === "caribbeancinemas.com" || url.hostname.endsWith(".caribbeancinemas.com")) ? url.toString() : null;
       } catch { return null; }
     };
-    const scriptUrls = unique([...scriptEntries.map(resolveScriptUrl).filter((value): value is string => Boolean(value)), new URL("/js/vendor.e18fd9ea.js", sourceUrl.origin).toString()]).slice(0, 30);
+    const moduleAssets = pages.flatMap(page => [...page.html.matchAll(/<link\\b([^>]*rel=["']modulepreload["'][^>]*)>/gi)].map(match => {
+      const href = match[1].match(/\\bhref=["']([^"']+)["']/i)?.[1];
+      if (!href) return null;
+      const url = sameOriginUrl(href, page.url);
+      return url && url.protocol === "https:" ? url.toString() : null;
+    }).filter((value): value is string => Boolean(value)));
+    const scriptUrls = unique([...scriptEntries.map(resolveScriptUrl).filter((value): value is string => Boolean(value)), ...moduleAssets, new URL("/js/vendor.e18fd9ea.js", sourceUrl.origin).toString()]).slice(0, 60);
     const scriptSources = unique(scriptEntries.map(entry => entry.src).filter((value): value is string => Boolean(value))).slice(0, 40);
     const scriptHostnames = unique(scriptEntries.flatMap(entry => {
       if (!entry.src) return [];
@@ -166,13 +172,19 @@ export async function GET(request: NextRequest) {
           signal: AbortSignal.timeout(8000),
         });
         if (!asset.ok) return { path: new URL(assetUrl).pathname, status: asset.status, bytes: 0, endpoints: [], signals: [] };
-        const source = (await asset.text()).slice(0, 1_500_000);
+        const fullSource = await asset.text();
+        const source = fullSource.slice(0, 8_000_000);
+        const operationTerms = /seatChartForShowing|selectSeat|selectedSeats|addSeat|removeSeat|createOrder|updateOrder|reserveSeat|checkout|showingId/gi;
+        const operationFindings = unique([...source.matchAll(operationTerms)].map(match => {
+          const start = Math.max(0, (match.index ?? 0) - 260);
+          return source.slice(start, Math.min(source.length, (match.index ?? 0) + 520)).replace(/\\s+/g, " ").slice(0, 780);
+        })).slice(0, 24);
         const endpoints = unique([...source.matchAll(/["'`]((?:https?:)?\/\/[^"'\`\s]+|\/?[A-Za-z0-9_./?=&-]*(?:api|ajax|seat|showing|ticket|reservation|availability|graphql)[A-Za-z0-9_./?=&-]*)["'`]/gi)]
           .map(match => sameOriginUrl(match[1], showing.finalUrl)?.pathname ?? null)
           .filter((value): value is string => Boolean(value))).slice(0, 60);
         const signals = unique([...source.matchAll(/(?:seatMap|seatmap|seat[_-]?status|showingId|showing_id|availability|reservation|graphql|ajax)[^\n]{0,120}/gi)]
           .map(match => match[0].slice(0, 120))).slice(0, 35);
-        return { path: new URL(assetUrl).pathname, status: asset.status, bytes: source.length, endpoints, signals };
+        return { path: new URL(assetUrl).pathname, status: asset.status, bytes: source.length, truncated: fullSource.length > source.length, endpoints, signals, operationFindings };
       } catch {
         return { path: new URL(assetUrl).pathname, status: 0, bytes: 0, endpoints: [], signals: [] };
       }
@@ -191,6 +203,8 @@ export async function GET(request: NextRequest) {
       scriptTagCount: scriptEntries.length,
       scriptSourceCount: scriptSources.length,
       scriptSources,
+      moduleAssetCount: moduleAssets.length,
+      moduleAssets: moduleAssets.map(value => new URL(value).pathname).slice(0, 60),
       scriptHostnames,
       inlineScriptCount: scriptEntries.filter(entry => !entry.src && entry.inline.trim()).length,
       scriptsInspected: assetResults.length,
