@@ -91,9 +91,9 @@ async function graphQL(query: string, variables: Record<string, unknown>, header
   return payload.data;
 }
 
-function makeOrderInput(showingId: string, ticketTypeId: string, seatNames: string[]) {
+function makeOrderInput(showingId: string, selections: { seatName: string; ticketTypeId: string }[]) {
   const sessionIdentifier = randomInt(10000000, 99999999);
-  const orderItems = seatNames.map((seatName, index) => {
+  const orderItems = selections.map(({ seatName, ticketTypeId }, index) => {
     const itemLocalId = -(randomInt(100000, 900000) + index);
     const ticketLocalId = itemLocalId - 1;
     return {
@@ -200,7 +200,7 @@ function makeOrderInput(showingId: string, ticketTypeId: string, seatNames: stri
 }
 
 export async function POST(request: NextRequest) {
-  const body = await request.json().catch(() => null) as { bookingUrl?: string; seatIds?: unknown } | null;
+  const body = await request.json().catch(() => null) as { bookingUrl?: string; seatIds?: unknown; seatSelections?: unknown } | null;
   if (!body || typeof body.bookingUrl !== "string" || !Array.isArray(body.seatIds)) {
     return NextResponse.json({ error: "Se necesita una función y una selección de asientos válida." }, { status: 400 });
   }
@@ -255,7 +255,7 @@ export async function POST(request: NextRequest) {
     if (unavailable) {
       return NextResponse.json({ error: "Uno o más asientos dejaron de estar disponibles. Actualizamos el mapa; revisa tu selección." }, { status: 409 });
     }
-    const seatNames = chosen.map(seat => String(seat!.name).trim());
+    const seatNames = chosen.map(seat => String(seat!.name).trim());\n    const chosenSeats = new Map(seatIds.map((id,index)=>[id,seatNames[index]]));
 
     const config = bootstrap.data.addOrUpdateClientConfig.clientConfig;
     const priceCardId = officialShowing.customPriceCardId || officialShowing.priceCardId;
@@ -275,7 +275,7 @@ export async function POST(request: NextRequest) {
 
     // The mutation is intentionally executed only from this explicit user POST.
     // No payment method, payment amount, or payment transaction is submitted.
-    const orderInput = makeOrderInput(showing.showingId, String(ticketType.id), seatNames);
+    const orderInput = makeOrderInput(showing.showingId, ticketSelections);
     const orderData = await graphQL(ORDER_MUTATION, { orderInput }, sessionHeaders);
     const order = orderData?.addOrUpdateOrder?.order;
     const createdTickets = (order?.orderItems || [])
