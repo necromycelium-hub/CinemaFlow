@@ -4,8 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Armchair, Check, ExternalLink, Minus, Plus, RefreshCw } from "lucide-react";
 
-type Seat = { id:string; label:string; status:"available"|"unavailable"|"reserved"|"broken"|"house"|"aisle"; kind?:string };
-type SeatMapData = { rows:{label:string;seats:Seat[]}[]; screenLabel?:string; updatedAt:string; source:string; totalSeats?:number; availableSeats?:number; chartName?:string };
+type Seat = { id:string; label:string; status:"available"|"unavailable"|"reserved"|"broken"|"house"|"aisle"; kind?:string; distanceMeters?:number|null };
+type SeatMapData = { rows:{label:string;distanceRow?:number|null;seats:Seat[]}[]; screenLabel?:string; updatedAt:string; source:string; totalSeats?:number; availableSeats?:number; chartName?:string };
 type Context = { bookingUrl:string; movie?:string; cinema?:string; time?:string };
 
 const officialUrl = (url:string) => {
@@ -44,6 +44,8 @@ export default function SeatMapPage(){
       other:seats.filter(s=>["unavailable","broken","house"].includes(s.status)).length
     };
   },[map]);
+
+  const selectedDetails=useMemo(()=>map?.rows.flatMap(row=>row.seats).filter(seat=>selected.includes(seat.id))??[],[map,selected]);
 
   const toggle=(seat:Seat)=>{
     if(seat.status!=="available") return;
@@ -104,12 +106,18 @@ export default function SeatMapPage(){
         <div className="map-scroll">
           <div className="map-scaled" style={{transform:`scale(${zoom})`}}>
             <div className="map-screen-wrap"><div className="map-screen-glow"/><div className="map-screen">{map.screenLabel||"PANTALLA"}</div></div>
-            <div className="map-rows">{map.rows.map(row=><div className="map-row" key={row.label}><span className="map-row-label">{row.label}</span>{row.seats.map(seat=><button key={seat.id} aria-label={`Fila ${row.label}, asiento ${seat.label}, ${seat.status}`} title={`${seat.label} · ${seat.status}`} disabled={seat.status!=="available"} className={`map-seat ${seat.status} ${String(seat.kind||"").toLowerCase().replace(/[^a-z0-9-]/g,"-")} ${selected.includes(seat.id)?"selected":""}`} onClick={()=>toggle(seat)}>{seat.status==="aisle"?"":seat.label}</button>)}</div>)}</div>
+            <div className="map-rows">{map.rows.map((row,rowIndex)=><div className="map-row" key={`${row.label||"aisle"}-${rowIndex}`}><span className="map-row-label">{row.label}</span>{row.seats.map(seat=><button key={seat.id} aria-label={`Fila ${row.label||"pasillo"}, asiento ${seat.label||"sin número"}, ${seat.status}${seat.distanceMeters?`, distancia aproximada ${seat.distanceMeters} metros`:""}`} title={seat.label?`${seat.label} · ${seat.status}${seat.distanceMeters?` · ~${seat.distanceMeters} m de pantalla`:""}`:seat.status} disabled={seat.status!=="available"} className={`map-seat ${seat.status} ${String(seat.kind||"").toLowerCase().replace(/[^a-z0-9-]/g,"-")} ${selected.includes(seat.id)?"selected":""}`} onClick={()=>toggle(seat)}>{seat.status==="aisle"?"":seat.label}</button>)}</div>)}</div>
           </div>
         </div>
         <div className="map-legend">
           <span><i className="available"/>Disponible</span><span><i className="reserved"/>Reservado</span><span><i className="unavailable"/>No disponible</span><span><i className="selected"/>Seleccionado</span>
         </div>
+      </section>
+
+      <section className="map-distance-panel">
+        <div className="map-distance-heading"><div><span className="map-distance-eyebrow">PERSPECTIVA DE SALA</span><strong>Distancia estimada a la pantalla</strong><p>Estimación geométrica según la posición de cada fila y asiento.</p></div><div className="map-distance-icon">↗</div></div>
+        {selectedDetails.length ? <div className="map-distance-selections">{selectedDetails.map(seat=><div key={seat.id}><strong>{seat.label}</strong><span>{typeof seat.distanceMeters==="number"?`≈ ${seat.distanceMeters.toFixed(1)} m`:"Distancia no calculada"}</span></div>)}</div> : <div className="map-distance-empty">Selecciona un asiento disponible para ver qué tan lejos estaría de la pantalla.</div>}
+        <p className="map-distance-note">Estimación orientativa: CinemaFlow asume 2.4 m desde la pantalla hasta la primera fila, 1.05 m entre filas y 56 cm por posición. Caribbean no publica las dimensiones físicas de esta sala; la distancia real puede variar.</p>
       </section>
 
       <section className="map-bottom">
