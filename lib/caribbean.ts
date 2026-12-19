@@ -88,11 +88,11 @@ export function officialBookingUrl(raw: string): string | null {
   }
 }
 
-export async function fetchCinemaShowtimes(cinema: CaribbeanCinema, requestedDate: string): Promise<CaribbeanMovie[]> {
+export async function fetchCinemaShowtimes(cinema: CaribbeanCinema, requestedDate: string, forceRefresh = false): Promise<CaribbeanMovie[]> {
   const url = new URL(cinema.showtimesUrl, BASE_URL);
   const response = await fetch(url, {
     headers: { Accept: "text/html", "User-Agent": "CinemaFlow/1.0 (+https://cinemaflow-senlie.vercel.app)" },
-    next: { revalidate: CACHE_SECONDS },
+    ...(forceRefresh ? { cache: "no-store" as const } : { next: { revalidate: CACHE_SECONDS } }),
     signal: AbortSignal.timeout(12000),
   });
   if (!response.ok) throw new CaribbeanSourceError(`Caribbean Cinemas returned HTTP ${response.status} for ${cinema.name}.`, response.status === 404 ? 404 : 502);
