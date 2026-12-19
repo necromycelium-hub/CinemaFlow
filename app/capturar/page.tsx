@@ -1,12 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { Copy, ShieldCheck, Terminal, ArrowUpRight } from "lucide-react";
 
 const captureScript = String.raw`(() => {
   const STORE = "__cinemaflowCapture";
   const HOST = "rd.caribbeancinemas.com";
-  const allowedKeys = /^(showingId|showing_id|orderId|order_id|chartId|chart_id|seatId|seat_id|seatIds|seat_ids|selectedSeats|selected_seats|id|seats)$/i;
+  const allowedKeys = /^(showingId|showing_id|orderId|order_id|chartId|chart_id|seatId|seat_id|seatIds|seat_ids|selectedSeats|selected_seats|seats)$/i;
   const sensitive = /token|auth|cookie|password|email|phone|card|payment|cvv|address|name/i;
   window[STORE] = [];
   const safeVariables = (value) => {
@@ -87,7 +88,7 @@ export default function CapturePage() {
   return (
     <main className="min-h-screen bg-[#08090d] text-white px-4 py-8 sm:px-8">
       <div className="mx-auto max-w-3xl">
-        <a href="/" className="text-sm text-white/55 hover:text-white">← CinemaFlow</a>
+        <Link href="/" className="text-sm text-white/55 hover:text-white">← CinemaFlow</Link>
         <div className="mt-8 flex items-center gap-3">
           <div className="rounded-2xl bg-white/10 p-3"><Terminal className="h-6 w-6" /></div>
           <div><p className="text-xs uppercase tracking-[0.25em] text-orange-300">Integración oficial</p><h1 className="text-3xl font-semibold">Captura segura del flujo de asientos</h1></div>
