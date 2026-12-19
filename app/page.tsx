@@ -47,7 +47,7 @@ export default function Home() {
   const [cinemaId, setCinemaId] = useState("");
   const [date, setDate] = useState(dateToday);
   const [query, setQuery] = useState("");
-  const [selectedMovie, setSelectedMovie] = useState<number | null>(null);
+  const [selectedMovie, setSelectedMovie] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [showtimeLoading, setShowtimeLoading] = useState(false);
   const [error, setError] = useState("");
@@ -56,21 +56,29 @@ export default function Home() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([
-      fetch("/api/cinemas").then(async r => { const d = await r.json(); if (!r.ok) throw new Error(d.error || "No se pudo cargar el directorio."); return d; }),
-      fetch("/api/movies").then(async r => { const d = await r.json(); if (!r.ok) throw new Error(d.error || "No se pudo cargar la cartelera."); return d; }),
-    ]).then(([cinemaData, movieData]) => {
-      if (!active) return;
-      const nextCinemas = cinemaData.cinemas || [];
-      setCinemas(nextCinemas);
-      setMovies(movieData.movies || []);
-      if (nextCinemas.length) setCinemaId(String(nextCinemas[0].id));
-      setSourceReady(true);
-      setError("");
-    }).catch(e => { if (active) setError(e instanceof Error ? e.message : "No se pudo conectar con la cartelera."); })
+    fetch("/api/cinemas")
+      .then(async r => { const d = await r.json(); if (!r.ok) throw new Error(d.error || "No se pudo cargar el directorio."); return d; })
+      .then(data => {
+        if (!active) return;
+        const nextCinemas = data.cinemas || [];
+        setCinemas(nextCinemas);
+        if (nextCinemas.length) setCinemaId(nextCinemas[0].id);
+        setSourceReady(true);
+        setError("");
+      })
+      .catch(e => { if (active) setError(e instanceof Error ? e.message : "No se pudo conectar con Caribbean Cinemas."); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    fetch(`/api/movies?date=${encodeURIComponent(date)}`)
+      .then(async r => { const d = await r.json(); if (!r.ok) throw new Error(d.error || "No se pudo cargar la cartelera."); return d; })
+      .then(data => { if (active) setMovies(data.movies || []); })
+      .catch(e => { if (active) setError(e instanceof Error ? e.message : "No se pudo conectar con la cartelera."); });
+    return () => { active = false; };
+  }, [date]);
 
   useEffect(() => {
     if (!cinemaId) return;
@@ -96,7 +104,7 @@ export default function Home() {
       const key = normalizeTitle(screening.title);
       if (!knownTitles.has(key)) {
         combined.push({
-          id: screening.id ?? -(index + 1),
+          id: screening.id || `cinema-movie-${index}`,
           title: screening.title,
           poster_path: screening.posterPath,
           release_date: screening.releaseDate ?? undefined,
@@ -112,7 +120,7 @@ export default function Home() {
 
   return (
     <main className="shell">
-      <div className="live-banner"><span className="live-dot"/> CARTELERA DINÁMICA · DATOS DE PROVEEDOR EXTERNO · COMPRA EN CARIBBEAN CINEMAS</div>
+      <div className="live-banner"><span className="live-dot"/> DATOS PÚBLICOS DE CARIBBEAN CINEMAS · COMPRA OFICIAL</div>
       <header className="topbar">
         <a className="brand" href="#"><span className="brand-mark"><Clapperboard size={18}/></span><span>Cinema<em>Flow</em></span></a>
         <nav className="nav"><a className="active" href="#cartelera">Cartelera</a><a href="#cines">Cines</a><a href="#como-funciona">Cómo funciona</a></nav>
@@ -152,9 +160,9 @@ export default function Home() {
                 <button className="movie-pick" onClick={()=>setSelectedMovie(isOpen?null:movie.id)} aria-expanded={isOpen}>
                   <div className="poster" style={poster?{backgroundImage:`url("${poster}")`}:undefined}>
                     <div className="poster-top">{movie.vote_average ? <span className="rating"><Star size={10} fill="currentColor"/>{movie.vote_average.toFixed(1)}</span> : null}</div>
-                    <div className="poster-bottom"><small>{movie.release_date || "En cartelera"}</small><strong>{movie.title}</strong></div>
+                    <div className="poster-bottom"><small>{movie.release_date || (movie.cinemaCount ? `${movie.cinemaCount} cines · ${movie.showtimeCount || 0} funciones` : "En cartelera")}</small><strong>{movie.title}</strong></div>
                   </div>
-                  <div className="movie-meta"><span>{movie.original_language?.toUpperCase() || "CINE"}</span><span>{isOpen?"Ocultar funciones":"Ver funciones"} <ArrowRight size={11}/></span></div>
+                  <div className="movie-meta"><span>{movie.original_language?.toUpperCase() || "CARIBBEAN"}</span><span>{isOpen?"Ocultar funciones":"Ver funciones"} <ArrowRight size={11}/></span></div>
                 </button>
                 {isOpen && <div className="showtime-panel">
                   {showtimeLoading ? <span className="subtle">Cargando funciones…</span> :
@@ -169,8 +177,8 @@ export default function Home() {
           </div>}
         </section>
 
-        <section className="section" id="cines"><div className="section-head"><div><div className="kicker">Directorio oficial indexado</div><h2>Encuentra tu cine</h2><div className="subtle">Ubicaciones obtenidas del proveedor de cartelera.</div></div></div>
-          {cinemas.length ? <div className="cinema-grid">{cinemas.map(c=><button key={c.id} className={`cinema-card ${cinemaId===String(c.id)?"active":""}`} onClick={()=>{setCinemaId(String(c.id));setSelectedMovie(null);document.getElementById("cartelera")?.scrollIntoView({behavior:"smooth"});}}><MapPin size={17}/><span><strong>{c.name}</strong><small>{[c.city,c.address].filter(Boolean).join(" · ") || "República Dominicana"}</small></span><ArrowRight size={14}/></button>)}</div> : !loading && <div className="empty-state">El directorio estará disponible cuando la fuente esté configurada.</div>}
+        <section className="section" id="cines"><div className="section-head"><div><div className="kicker">Directorio oficial indexado</div><h2>Encuentra tu cine</h2><div className="subtle">Ubicaciones enlazadas directamente con Caribbean Cinemas.</div></div></div>
+          {cinemas.length ? <div className="cinema-grid">{cinemas.map(c=><button key={c.id} className={`cinema-card ${cinemaId===String(c.id)?"active":""}`} onClick={()=>{setCinemaId(String(c.id));setSelectedMovie(null);document.getElementById("cartelera")?.scrollIntoView({behavior:"smooth"});}}><MapPin size={17}/><span><strong>{c.name}</strong><small>{[c.city,c.address].filter(Boolean).join(" · ") || "República Dominicana"}</small></span><ArrowRight size={14}/></button>)}</div> : !loading && <div className="empty-state">No pudimos leer el directorio de Caribbean Cinemas.</div>}
         </section>
 
         <section className="promo" id="como-funciona"><div><div className="kicker">Dos pasos, cero confusión</div><h3>Descubre aquí.<br/>Compra en Caribbean.</h3><p>CinemaFlow organiza la información. Caribbean Cinemas gestiona la disponibilidad final, el pago y la confirmación.</p><a href={OFFICIAL_CINEMA} target="_blank" rel="noreferrer" className="primary-btn">Ir a Caribbean Cinemas <ExternalLink size={14}/></a></div><div className="promo-art">🎟</div></section>
