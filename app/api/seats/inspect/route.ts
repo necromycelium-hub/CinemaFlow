@@ -146,14 +146,18 @@ export async function GET(request: NextRequest) {
         .map(match => `${page.label}: ${match[0].slice(0, 110)}`)
     )).slice(0, 60);
 
+    // Inspect inline application scripts for endpoint and network-request hints.
     const inlineScriptFindings = unique(scriptEntries
-      .filter(entry => !entry.src && /seat|asiento|showing|ticket|availability|reservation|ajax|graphql|api/i.test(entry.inline))
-      .map(entry => {
-        const match = entry.inline.match(/.{0,70}(?:seat|asiento|showing|ticket|availability|reservation|ajax|graphql|api).{0,110}/i);
-        return match ? `${entry.page}: ${match[0].replace(/\s+/g, " ").slice(0, 180)}` : "";
-      })
-      .filter(Boolean)).slice(0, 40);
-
+      .filter(entry => !entry.src && entry.inline.trim())
+      .flatMap((entry, index) => {
+        const source = entry.inline.replace(/\\s+/g, " ");
+        const patterns = [
+          /(?:fetch|axios\\.(?:get|post|put|request)|XMLHttpRequest|admin-ajax|\\.ajax|graphql)[^;]{0,220}/gi,
+          /(?:ajax_url|rest_url|api_url|endpoint|baseURL|baseUrl|seatMap|seatmap|seat[_-]?status|showingId|showing_id|availability|reservation)[^,;]{0,180}/gi,
+          /(?:wp-admin|admin-ajax\\.php|\\/wp-json\\/|\\/api\\/|\\/ajax\\/)[^\\s\"']{0,160}/gi,
+        ];
+        return patterns.flatMap(pattern => [...source.matchAll(pattern)].map(match => entry.page + " [inline " + (index + 1) + "]: " + match[0].slice(0, 220)));
+      })).slice(0, 100);
     const assetResults = await Promise.all(scriptUrls.map(async assetUrl => {
       try {
         const asset = await fetch(assetUrl, {
