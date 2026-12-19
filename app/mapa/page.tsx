@@ -87,6 +87,8 @@ export default function SeatMapPage(){
 
   const continueToCaribbean=async()=>{
     if(!context?.bookingUrl||!selected.length||handoffLoading) return;
+    const officialWindow=window.open("about:blank","_blank");
+    if(!officialWindow){setError("Permite las ventanas emergentes para continuar a Caribbean.");return;}
     setHandoffLoading(true);setError("");setRefreshNotice("");
     try{
       const response=await fetch(`/api/seats?bookingUrl=${encodeURIComponent(context.bookingUrl)}`,{cache:"no-store"});
@@ -98,13 +100,14 @@ export default function SeatMapPage(){
         setSelected(valid);sessionStorage.setItem("cinemaflow:selected",JSON.stringify(valid));
         setMap(latest);sessionStorage.setItem("cinemaflow:seatmap",JSON.stringify(latest));
         setRefreshNotice(`${selected.length-valid.length} asiento(s) dejaron de estar disponibles. Actualizamos tu selección; revisa antes de continuar.`);
+        officialWindow.close();
         return;
       }
       const labels=selectedDetails.map(seat=>seat.label).filter(Boolean);
       try{await navigator.clipboard.writeText(labels.join(", "));}catch{/* Clipboard permission is optional. */}
-      window.open(officialUrl(context.bookingUrl),"_blank","noopener,noreferrer");
+      officialWindow.location.href=officialUrl(context.bookingUrl);
       setRefreshNotice("Disponibilidad verificada justo antes de salir. Tus asientos están copiados como referencia; Caribbean todavía requiere seleccionarlos y confirmar allí. No se ha reservado nada.");
-    }catch(e){setError(e instanceof Error?e.message:"No se pudo preparar la salida a Caribbean.");}
+    }catch(e){officialWindow.close();setError(e instanceof Error?e.message:"No se pudo preparar la salida a Caribbean.");}
     finally{setHandoffLoading(false);}
   };
 
