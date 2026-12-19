@@ -111,15 +111,32 @@ export async function GET(request: NextRequest) {
       }, { status: 502, headers: { "Cache-Control": "no-store" } });
     }
 
-    const rows = sourceRows.map((sourceRow: Record<string, unknown>[], rowIndex: number) => ({
-      label: String.fromCharCode(65 + rowIndex),
-      seats: sourceRow.map((seat: Record<string, unknown>, seatIndex: number) => ({
-        id: String(seat.id ?? `${rowIndex}-${seatIndex}`),
-        label: String(seat.name ?? ""),
-        status: normalizeSeatStatus(seat),
-        kind: String(seat.seatType ?? "unknown"),
-      })),
-    }));
+    const seenSeatKeys = new Set<string>();
+    let physicalRow = 0;
+    const rows = sourceRows.map((sourceRow: Record<string, unknown>[], rowIndex: number) => {
+      const seats = sourceRow.map((seat: Record<string, unknown>, seatIndex: number) => {
+        const id = String(seat.id ?? `${rowIndex}-${seatIndex}`);
+        const label = String(seat.name ?? "").trim();
+        const kind = String(seat.seatType ?? "unknown").toLowerCase();
+        const dedupeKey = kind === "aisle" ? `aisle:${id}` : `${kind}:${label.toUpperCase() || id}`;
+        if (seenSeatKeys.has(dedupeKey)) return null;
+        seenSeatKeys.add(dedupeKey);
+        return { id, label, status: normalizeSeatStatus(seat), kind };
+      }).filter((seat): seat is { id: string; label: string; status: ReturnType<typeof normalizeSeatStatus>; kind: string } => seat !== null);
+
+      const hasPhysicalSeats = seats.some(seat => seat.kind !== "aisle" && seat.label);
+      if (hasPhysicalSeats) physicalRow += 1;
+      const firstNamedSeat = seats.find(seat => seat.kind !== "aisle" && /^[A-Z]+\\d+$/i.test(seat.label));
+      const rowLabel = firstNamedSeat?.label.match(/^([A-Z]+)/i)?.[1]?.toUpperCase() ?? "";
+      const rowDepth = hasPhysicalSeats ? 2.4 + (physicalRow - 1) * 1.05 : null;
+      const centerIndex = (sourceRow.length - 1) / 2;
+      const seatsWithDistance = seats.map((seat, seatIndex) => {
+        if (seat.kind === "aisle" || !hasPhysicalSeats || !seat.label) return { ...seat, distanceMeters: null };
+        const lateralOffset = (seatIndex - centerIndex) * 0.56;
+        return { ...seat, distanceMeters: Math.round(Math.sqrt((rowDepth as number) ** 2 + lateralOffset ** 2) * 10) / 10 };
+      });
+      return { label: rowLabel, distanceRow: hasPhysicalSeats ? physicalRow : null, seats: seatsWithDistance };
+    });
     const allSeats = rows.flatMap((row: { seats: { status: string }[] }) => row.seats);
     const availableSeats = allSeats.filter((seat: { status: string }) => seat.status === "available").length;
     const totalSeats = Number(chart.seatCount ?? allSeats.filter((seat: { status: string }) => seat.status !== "aisle").length);
