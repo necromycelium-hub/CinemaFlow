@@ -1,4 +1,4 @@
-name: CI
+name: CI # validates the current main checkout flow
 
 on:
   workflow_dispatch:
