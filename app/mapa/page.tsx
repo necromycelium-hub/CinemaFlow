@@ -68,6 +68,8 @@ export default function SeatMapPage(){
       return;
     }
     if(!context?.bookingUrl)return;
+    if(selected.length>=10){setError("Puedes seleccionar hasta 10 asientos por compra.");return;}
+    if(ticketOptions.length){setPendingSeat(seat);return;}
     setOptionsLoading(true);setError("");
     try{
       const response=await fetch(`/api/seats/handoff?bookingUrl=${encodeURIComponent(context.bookingUrl)}`,{cache:"no-store"});
@@ -105,6 +107,7 @@ export default function SeatMapPage(){
 
   const continueToCaribbean=async()=>{
     if(!context?.bookingUrl||!selected.length||handoffLoading) return;
+    if(selected.some(seatId=>!ticketChoices[seatId])){setError("Asigna un tipo de entrada a cada asiento antes de continuar.");return;}
     const officialWindow=window.open("about:blank","_blank");
     if(!officialWindow){setError("Permite las ventanas emergentes para continuar a Caribbean.");return;}
     setHandoffLoading(true);setError("");setRefreshNotice("");
