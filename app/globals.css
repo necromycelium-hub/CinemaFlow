@@ -316,3 +316,10 @@ body{background:radial-gradient(ellipse at 50% -15%,#1b2938 0,transparent 46%),v
 /* Auditorium section navigation */
 .map-section-filter{display:flex;gap:8px;flex-wrap:wrap;padding:13px 20px 0}.map-section-filter button{border:1px solid #34495c;background:#172432;color:#aebdca;border-radius:999px;padding:9px 13px;font-size:10px;font-weight:800}.map-section-filter button.active{border-color:#e98265;background:#38241f;color:#ffd1c1}
 @media(max-width:700px){.map-section-filter{padding:12px 12px 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.map-section-filter button{min-height:40px;font-size:10px}.map-canvas-head>div:first-child{width:100%}.map-zoom{width:100%;justify-content:flex-end}}
+
+/* Caribbean-style ticket selection in CinemaFlow */
+.map-ticket-overlay{position:fixed;inset:0;z-index:1000;background:rgba(3,9,16,.78);backdrop-filter:blur(8px);display:grid;place-items:center;padding:18px}
+.map-ticket-dialog{position:relative;width:min(100%,440px);background:#111e2b;border:1px solid #34495c;border-radius:20px;padding:26px;color:#f4f7fa;box-shadow:0 24px 80px rgba(0,0,0,.45)}
+.map-ticket-dialog h2{font-size:25px;margin:9px 0 5px}.map-ticket-dialog>p{color:#aebdca;font-size:13px;margin:0 0 18px}
+.map-ticket-close{position:absolute;right:15px;top:12px;border:0;background:transparent;color:#dce5ed;font-size:27px;line-height:1;padding:5px}
+.map-ticket-options{display:grid;gap:9px}.map-ticket-option{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;border:1px solid #34495c;border-radius:12px;background:#1a2b3b;color:#f4f7fa;padding:15px;text-align:left;font-size:14px;font-weight:750}.map-ticket-option strong{display:flex;align-items:center;gap:6px;color:#ff9a7e;font-size:12px}
