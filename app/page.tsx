@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, Armchair, CalendarDays, Clapperboard, MapPin, Search, Star, Ticket, ExternalLink, RefreshCw } from "lucide-react";
+import { ArrowRight, Armchair, CalendarDays, Clapperboard, MapPin, Search, Star, Ticket, ExternalLink, RefreshCw, Heart } from "lucide-react";
 
 type Cinema = {
   id: string; name: string; city?: string | null; address?: string | null; url?: string | null;
@@ -49,7 +49,7 @@ export default function Home() {
   const [seatMapUrl, setSeatMapUrl] = useState("");
   const [seatMapLoading, setSeatMapLoading] = useState(false);
   const [seatMapError, setSeatMapError] = useState("");
-  const [chosenSeats, setChosenSeats] = useState<string[]>([]);
+  const [chosenSeats, setChosenSeats] = useState<string[]>([]);\n  const [favorites, setFavorites] = useState<string[]>([]);\n  const [showFavorites, setShowFavorites] = useState(false);\n\n  useEffect(() => {\n    try { setFavorites(JSON.parse(localStorage.getItem("cinemaflow:favorites") || "[]")); } catch { setFavorites([]); }\n  }, []);\n\n  const toggleFavorite = (movieId: string) => {\n    setFavorites(current => {\n      const next = current.includes(movieId) ? current.filter(id => id !== movieId) : [...current, movieId];\n      localStorage.setItem("cinemaflow:favorites", JSON.stringify(next));\n      return next;\n    });\n  };
 
   const loadSeatMap = async (bookingUrl: string) => {
     setSeatMapUrl(bookingUrl);
@@ -130,8 +130,8 @@ export default function Home() {
       }
     });
     const needle = normalizeTitle(query);
-    return combined.filter(movie => normalizeTitle(movie.title).includes(needle));
-  }, [movies, screenings, query]);
+    return combined.filter(movie => normalizeTitle(movie.title).includes(needle) && (!showFavorites || favorites.includes(movie.id)));
+  }, [movies, screenings, query, showFavorites, favorites]);
   const openOfficial = (url?: string | null) => window.open(url || OFFICIAL_CINEMA, "_blank", "noopener,noreferrer");
 
   return (
@@ -139,7 +139,7 @@ export default function Home() {
       <div className="live-banner"><span className="live-dot"/> DATOS PÚBLICOS DE CARIBBEAN CINEMAS · COMPRA OFICIAL</div>
       <header className="topbar">
         <a className="brand" href="#"><span className="brand-mark"><Clapperboard size={18}/></span><span>Cinema<em>Flow</em></span></a>
-        <nav className="nav"><a className="active" href="#cartelera">Cartelera</a><a href="#cines">Cines</a><a href="#como-funciona">Cómo funciona</a></nav>
+        <nav className="nav"><a className="active" href="#cartelera">Cartelera</a><a href="#cines">Cines</a><a href="#como-funciona">Cómo funciona</a><a href="#cartelera" onClick={()=>setShowFavorites(true)}>Mi lista</a></nav>
         <div className="top-actions"><button className="icon-btn" aria-label="Buscar películas" onClick={()=>document.getElementById("movie-search")?.focus()}><Search size={17}/></button><a className="login-btn" href={OFFICIAL_CINEMA} target="_blank" rel="noreferrer">Caribbean oficial <ExternalLink size={12}/></a></div>
       </header>
 
@@ -165,7 +165,7 @@ export default function Home() {
           <div className="section-head"><div><div className="kicker">Cartelera dominicana</div><h2>Ahora en pantalla</h2><div className="subtle">{selectedCinema?.name || "Selecciona un cine"} · {date}</div></div><span className="text-link"><RefreshCw size={13}/> Actualización automática</span></div>
           {error && <div className="api-state error"><strong>No pudimos conectar con la fuente de cartelera.</strong><span>{error}</span><small>La aplicación no sustituye los datos reales por películas u horarios inventados.</small></div>}
           {loading && <div className="api-state"><RefreshCw className="spin" size={18}/> Cargando cartelera y cines…</div>}
-          {!loading && !error && <div className="movie-toolbar"><span>{filteredMovies.length} películas encontradas</span><span>{showtimeLoading ? "Consultando funciones…" : screenings.length ? `${screenings.reduce((n,m)=>n+m.showtimes.length,0)} funciones para este cine` : "Sin funciones publicadas para esta fecha"}</span></div>}
+          {!loading && !error && <div className="movie-toolbar"><span>{filteredMovies.length} películas encontradas</span><span>{showtimeLoading ? "Consultando funciones…" : screenings.length ? `${screenings.reduce((n,m)=>n+m.showtimes.length,0)} funciones para este cine` : "Sin funciones publicadas para esta fecha"}</span><button className={`watch-filter ${showFavorites?"active":""}`} onClick={()=>setShowFavorites(value=>!value)}><Heart size={12} fill={showFavorites?"currentColor":"none"}/> {showFavorites?"Ver toda la cartelera":"Mi lista"} · {favorites.length}</button></div>}
           {showtimeError && <div className="api-state error"><span>{showtimeError}</span></div>}
           {!loading && !error && <div className="movie-grid">
             {filteredMovies.map(movie => {
@@ -197,7 +197,7 @@ export default function Home() {
                 </div>}
               </article>;
             })}
-            {!filteredMovies.length && <div className="empty-state">No hay películas que coincidan con tu búsqueda.</div>}
+            {!filteredMovies.length && <div className="empty-state">{showFavorites ? "Tu lista está vacía. Guarda películas con el corazón para tenerlas a mano." : "No hay películas que coincidan con tu búsqueda."}</div>}
           </div>}
         </section>
 
