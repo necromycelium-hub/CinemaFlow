@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 export default function InspectorPage() {
   const [copied, setCopied] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
-  const loader = `(()=>{const s=document.createElement("script");s.src="${typeof window !== "undefined" ? window.location.origin : ""}/cf-draft-inspector.js";s.onload=()=>console.log("CinemaFlow inspector loaded");document.head.appendChild(s)})()`;
+  const [loader, setLoader] = useState("");
+  useEffect(() => { setLoader(`(()=>{const s=document.createElement("script");s.src="${window.location.origin}/cf-draft-inspector.js";s.onload=()=>console.log("CinemaFlow inspector loaded");document.head.appendChild(s)})()`); }, []);
   async function copyLoader() {
     try { await navigator.clipboard.writeText(loader); setCopied(true); }
     catch { setCopied(false); setShowHelp(true); }
@@ -24,7 +25,7 @@ export default function InspectorPage() {
           <li>Al regresar de AZUL, pega el mismo cargador otra vez.</li>
           <li>EXPORT genera fragmentos pequeños para copiar.</li>
         </ol>
-        <button onClick={copyLoader} style={{width:"100%",padding:13,borderRadius:9,border:0,background:"#f97316",color:"#111827",fontWeight:800,fontSize:15}}> {copied ? "Cargador copiado ✓" : "Copiar cargador para Eruda"} </button>
+        <button onClick={copyLoader} disabled={!loader} style={{width:"100%",padding:13,borderRadius:9,border:0,background:"#f97316",color:"#111827",fontWeight:800,fontSize:15}}> {copied ? "Cargador copiado ✓" : "Copiar cargador para Eruda"} </button>
         {(showHelp || true) && <pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere",background:"#020617",padding:12,borderRadius:8,color:"#e2e8f0",fontSize:12,marginTop:12}}>{loader}</pre>}
         <p style={{fontSize:12,color:"#94a3b8"}}>Si la carga externa está bloqueada por la política del sitio, <a href="/cf-draft-inspector.js" target="_blank" style={{color:"#fdba74",textDecoration:"underline"}}>abre el script completo</a> y ejecútalo desde Eruda.</p>
       </section>
