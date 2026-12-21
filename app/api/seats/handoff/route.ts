@@ -4,6 +4,7 @@ import { CINEMAS, officialBookingUrl } from "@/lib/caribbean";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 const GRAPHQL_URL = "https://rd.caribbeancinemas.com/graphql";
 
@@ -293,7 +294,9 @@ export async function POST(request: NextRequest) {
     "showing-id": showing.showingId,
   };
 
+  let stage = "session-bootstrap";
   try {
+    console.info("[CinemaFlow handoff] starting", { showingId: showing.showingId, seatCount: validSelections.length });
     // This validation action initializes a fresh, official Caribbean guest session.
     const bootstrapResponse = await fetch(GRAPHQL_URL, {
       method: "POST",
@@ -310,6 +313,7 @@ export async function POST(request: NextRequest) {
     }
     const sessionHeaders = { ...commonHeaders };
 
+    stage = "showing-and-seat-validation";
     const [showingData, chartData] = await Promise.all([
       graphQL(SHOWING_QUERY, { id: showing.showingId }, sessionHeaders, cookieJar),
       graphQL(SEAT_CHART_QUERY, { showingId: showing.showingId, orderId: null }, sessionHeaders, cookieJar),
@@ -353,10 +357,13 @@ export async function POST(request: NextRequest) {
       return { seatName: chosenSeats.get(item.seatId)!, ticketTypeId: String(selectedType.id) };
     });
 
+    stage = "create-order";
+    console.info("[CinemaFlow handoff] validated seats and ticket types", { showingId: showing.showingId, seatCount: ticketSelections.length });
     // The mutation is intentionally executed only from this explicit user POST.
     // No payment method, payment amount, or payment transaction is submitted.
     const orderInput = makeOrderInput(showing.showingId, ticketSelections);
     const orderData = await graphQL(ORDER_MUTATION, { orderInput }, sessionHeaders, cookieJar);
+    console.info("[CinemaFlow handoff] order mutation returned", { showingId: showing.showingId });
     const order = orderData?.addOrUpdateOrder?.order;
     const orderItems = Array.isArray(order?.orderItems) ? order.orderItems : [];
     const createdTickets: { id: string; seatName: string; ticketTypeId: string }[] = orderItems
@@ -400,8 +407,9 @@ export async function POST(request: NextRequest) {
       message: "Caribbean confirmó los tickets. Abriendo primero el paso oficial de asientos/boletas; los snacks quedan como paso posterior y opcional.",
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
+    console.error("[CinemaFlow handoff] failed", { stage, showingId: showing.showingId, message: error instanceof Error ? error.message : String(error) });
     return NextResponse.json({
-      error: error instanceof Error ? error.message : "No se pudo transferir la selección a Caribbean.",
+      error: `${stage}: ${error instanceof Error ? error.message : "No se pudo transferir la selección a Caribbean."}`,
     }, { status: 502, headers: { "Cache-Control": "no-store" } });
   }
 }
