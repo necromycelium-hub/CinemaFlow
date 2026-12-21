@@ -68,11 +68,9 @@ export default function SeatMapPage(){
       const availableIds=new Set<string>((d.rows||[]).flatMap((row:{seats?:Seat[]})=>(row.seats||[]).filter((seat:Seat)=>seat.status==="available").map((seat:Seat)=>seat.id)));
       const retained=selected.filter(id=>availableIds.has(id));
       const removed=selected.length-retained.length;
-      const retainedChoices=Object.fromEntries(Object.entries(ticketChoices).filter(([id])=>retained.includes(id)));
-      setMap(d);setSelected(retained);setTicketChoices(retainedChoices);
+      setMap(d);setSelected(retained);
       sessionStorage.setItem("cinemaflow:seatmap",JSON.stringify(d));
       sessionStorage.setItem("cinemaflow:selected",JSON.stringify(retained));
-      sessionStorage.setItem("cinemaflow:ticket-choices",JSON.stringify(retainedChoices));
       setRefreshNotice(removed?`${removed} asiento(s) de tu selección ya no aparecen disponibles y se quitaron.`:"Mapa actualizado. Conservamos tus asientos seleccionados que siguen disponibles.");
     }catch(e){setError(e instanceof Error?e.message:"No se pudo actualizar.");setRefreshNotice("");}
     finally{setRefreshing(false);}
