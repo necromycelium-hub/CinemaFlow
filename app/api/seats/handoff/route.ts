@@ -396,7 +396,7 @@ export async function POST(request: NextRequest) {
       expectedTickets.some((ticket,index) => ticket !== returnedTickets[index])
     ) {
       console.error("[CinemaFlow handoff] order validation mismatch", { showingId: showing.showingId, orderId: order?.id ? String(order.id) : null, ...validation });
-      throw new Error("Caribbean recibió la solicitud, pero devolvió una orden que no coincide con tu asiento/tarifa. La orden no se abrirá por seguridad. Revisa el detalle y vuelve a intentar.");
+      throw new Error("La orden de Caribbean no coincide con la selección. Diagnóstico: " + JSON.stringify(validation) + ". No abrimos el checkout para evitar una compra incompleta.");
     }
 
     // Return to Caribbean's official seat/ticket step first. The browser must
