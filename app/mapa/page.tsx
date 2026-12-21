@@ -20,6 +20,7 @@ export default function SeatMapPage(){
   const [refreshing,setRefreshing]=useState(false);
   const [refreshNotice,setRefreshNotice]=useState("");
   const [handoffLoading,setHandoffLoading]=useState(false);
+  const [bridgeCopied,setBridgeCopied]=useState(false);
 
   useEffect(()=>{
     try {
@@ -76,6 +77,11 @@ export default function SeatMapPage(){
     finally{setRefreshing(false);}
   };
 
+  const copySeatBridge=async()=>{
+    const script = `javascript:(()=>{if(location.hostname!=="rd.caribbeancinemas.com")return alert("Abre primero el checkout oficial.");const m=location.hash.match(/cinemaflow=([^&]+)/);if(!m)return alert("No encontramos la selección.");let names;try{names=JSON.parse(decodeURIComponent(m[1]));}catch(e){return alert("Selección ilegible.");}let tries=0;const run=()=>{const nodes=[...document.querySelectorAll('[data-test-id="seat-chart"] .seat-text')];if(!nodes.length&&tries++<30)return setTimeout(run,500);if(!nodes.length)return alert("No encontramos el mapa de asientos.");const done=[],missing=[];for(const name of names){const node=nodes.find(n=>n.textContent.trim()===name);if(!node){missing.push(name);continue;}const seat=node.closest(".seat-content");if(seat&&/selected|active|chosen/i.test(seat.className)){done.push(name);continue;}node.click();done.push(name);}alert("Procesados: "+done.join(", ")+(missing.length?". No encontrados: "+missing.join(", "):"")+". Verifica visualmente antes de continuar.");};run();})();`;
+    try{await navigator.clipboard.writeText(script);setBridgeCopied(true);setTimeout(()=>setBridgeCopied(false),2500);}catch{setError("No pudimos copiar el marcador. Permite copiar al portapapeles e inténtalo de nuevo.");}
+  };
+
   const continueToCaribbean=()=>{
     if(!context?.bookingUrl||!selected.length||handoffLoading)return;
     try{
@@ -85,6 +91,7 @@ export default function SeatMapPage(){
       if(!match)throw new Error("No pudimos identificar la ruta oficial de esta función.");
       setError("");setRefreshNotice("");setHandoffLoading(true);
       url.pathname=`/${match[1]}/checkout/seats/${match[2]}/`;
+      url.hash=`cinemaflow=${encodeURIComponent(JSON.stringify(selectedDetails.map(seat=>seat.label).filter(Boolean))) }`;
       window.location.assign(url.toString());
     }catch(e){setError(e instanceof Error?e.message:"No se pudo abrir el checkout oficial.");setHandoffLoading(false);}
   };
@@ -144,8 +151,9 @@ export default function SeatMapPage(){
       <section className="map-bottom">
         <div className="map-picked"><div className="map-check"><Check size={16}/></div><div><strong>{selected.length?selected.length+" asiento(s) seleccionado(s)":"Selecciona tus asientos"}</strong><span>{selected.length?selectedDetails.map(seat=>seat.label).filter(Boolean).join(" · ")||"Asientos seleccionados":"Los asientos se confirman en la plataforma oficial."}</span></div></div>
         <button className="map-continue" onClick={continueToCaribbean} disabled={!selected.length||handoffLoading}>{handoffLoading?<><RefreshCw size={15} className="spin"/> Abriendo…</>:<>Abrir checkout oficial <ExternalLink size={15}/></>}</button>
+        <button className="map-continue" onClick={copySeatBridge} disabled={!selected.length}>{bridgeCopied?"Puente copiado ✓":"Copiar puente de asientos"}</button>
       </section>
-      <p className="map-disclaimer">Tu selección en CinemaFlow es una referencia: no reserva ni preselecciona asientos en Caribbean. En el checkout oficial, confirma de nuevo la disponibilidad y selecciona los mismos asientos y tipos de entrada. Consulta: {new Date(map.updatedAt).toLocaleString("es-DO")} · {map.source}.</p>
+      <p className="map-disclaimer">Tu selección no reserva asientos. Copia el puente una vez, guárdalo como marcador del navegador y ejecútalo en la página de asientos de Caribbean. Verifica visualmente cada asiento; la disponibilidad y la reserva solo se confirman en Caribbean. Consulta: {new Date(map.updatedAt).toLocaleString("es-DO")} · {map.source}.</p>
     </>}
   </main>;
 }
