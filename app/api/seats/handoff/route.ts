@@ -54,7 +54,7 @@ function parseShowing(raw: string) {
   if (!safe) return null;
   const url = new URL(safe);
   if (url.hostname !== "rd.caribbeancinemas.com") return null;
-  const match = url.pathname.match(/^\/([^/]+)\/checkout\/showing\/[^/]+\/(\d+)\/?$/);
+  const match = url.pathname.match(/^\/([^/]+)\/checkout\/(?:showing\/[^/]+\/|seats\/)(\d+)\/?$/);
   if (!match) return null;
   const cinema = CINEMAS.find(item => item.id === match[1]);
   if (!cinema) return null;
