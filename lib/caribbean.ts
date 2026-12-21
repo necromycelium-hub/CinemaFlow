@@ -93,8 +93,8 @@ export function officialBookingUrl(raw: string): string | null {
 
 
 export function isShowtimeEligible(date: string, start: string, now = Date.now()) {
-  const match = start.match(/(\\d{1,2}):(\\d{2})\\s*(am|pm)/i);
-  if (!match || !/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) return false;
+  const match = start.match(/(\d{1,2}):(\d{2})\s*(am|pm)/i);
+  if (!match || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
   let hours = Number(match[1]) % 12;
   if (match[3].toLowerCase() === "pm") hours += 12;
   const minutes = Number(match[2]);
@@ -120,7 +120,7 @@ export async function fetchCinemaShowtimes(cinema: CaribbeanCinema, requestedDat
   const imageCandidates = [...html.matchAll(/<img\b([^>]*)>/gi)].map(match => {
     const attrs = match[1];
     const readAttr = (name: string) => {
-      const found = attrs.match(new RegExp("\\b" + name + "\\s*=\\s*[\"']([^\"']+)[\"']", "i"));
+      const found = attrs.match(new RegExp("\\b" + name + "\s*=\s*[\"']([^\"']+)[\"']", "i"));
       return found?.[1] ? decodeHtml(found[1]) : "";
     };
     const label = readAttr("alt") || readAttr("title");
