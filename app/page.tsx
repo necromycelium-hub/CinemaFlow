@@ -223,7 +223,7 @@ export default function Home() {
     const needle = normalizeTitle(query);
     return combined.filter(movie => normalizeTitle(movie.title).includes(needle) && (!showFavorites || favorites.includes(movie.id)));
   }, [movies, screenings, query, showFavorites, favorites]);
-  const openOfficial = (url?: string | null) => window.open(url || OFFICIAL_CINEMA, "_blank", "noopener,noreferrer");
+  const openOfficial = (url?: string | null) => { window.location.assign(url || OFFICIAL_CINEMA); };
 
   return (
     <main className="shell">
