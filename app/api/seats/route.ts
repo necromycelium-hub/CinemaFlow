@@ -31,7 +31,9 @@ function parseShowingRoute(raw: string) {
   if (url.hostname !== "rd.caribbeancinemas.com") return null;
   const match = url.pathname.match(/^\/([^/]+)\/checkout\/showing\/([^/]+)\/(\d+)\/?$/);
   if (!match) return null;
-  const cinema = CINEMAS.find(item => item.id === match[1]);\n  if (!cinema) return null;\n  return { cinema, cinemaSlug: match[1], movieSlug: match[2], showingId: match[3], bookingUrl: safeUrl };
+  const cinema = CINEMAS.find(item => item.id === match[1]);
+  if (!cinema) return null;
+  return { cinema, cinemaSlug: match[1], movieSlug: match[2], showingId: match[3], bookingUrl: safeUrl };
 }
 
 function normalizeSeatStatus(seat: Record<string, unknown>) {
