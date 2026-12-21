@@ -2,12 +2,13 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { isShowtimeEligible } from "@/lib/caribbean";
 import Link from "next/link";
 import { ArrowLeft, Check, ExternalLink, Minus, Plus, RefreshCw } from "lucide-react";
 
 type Seat = { id:string; label:string; status:"available"|"unavailable"|"reserved"|"broken"|"house"|"aisle"; kind?:string; distanceMeters?:number|null };
 type SeatMapData = { rows:{label:string;distanceRow?:number|null;seats:Seat[]}[]; screenLabel?:string; updatedAt:string; source:string; totalSeats?:number; availableSeats?:number; chartName?:string };
-type Context = { bookingUrl:string; movie?:string; cinema?:string; time?:string };
+type Context = { bookingUrl:string; date?:string; movie?:string; cinema?:string; time?:string };
 
 export default function SeatMapPage(){
   const router=useRouter();
@@ -84,6 +85,7 @@ export default function SeatMapPage(){
 
   const continueToCaribbean=()=>{
     if(!context?.bookingUrl||!selected.length||handoffLoading)return;
+    if(!context.date||!context.time||!isShowtimeEligible(context.date,context.time)){setError("Esta función ya comenzó o su hora pasó. No es elegible para continuar.");return;}
     try{
       const url=new URL(context.bookingUrl);
       if(url.protocol!=="https:"||url.hostname!=="rd.caribbeancinemas.com")throw new Error("La función no tiene un enlace oficial válido.");
