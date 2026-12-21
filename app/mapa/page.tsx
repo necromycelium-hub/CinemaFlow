@@ -116,6 +116,8 @@ export default function SeatMapPage(){
         method:"POST",
         headers:{"Content-Type":"application/json"},
         body:JSON.stringify({bookingUrl:context.bookingUrl,seatSelections:selected.map(seatId=>({seatId,ticketTypeId:ticketChoices[seatId]}))}),
+        signal:AbortSignal.timeout(65000),
+        cache:"no-store",
       });
       const result=await response.json();
       if(!response.ok) throw new Error(result.error||"No se pudo transferir la selección a Caribbean.");
@@ -132,7 +134,9 @@ export default function SeatMapPage(){
       sessionStorage.removeItem("cinemaflow:selected");
       sessionStorage.removeItem("cinemaflow:ticket-choices");
       window.location.assign(checkoutUrl.toString());
-    }catch(e){setError(e instanceof Error?e.message:"No se pudo preparar la salida a Caribbean.");}
+    }catch(e){
+      setError(e instanceof DOMException&&e.name==="TimeoutError"?"Caribbean está tardando demasiado en responder. Tu selección sigue guardada; inténtalo de nuevo en un momento.":e instanceof Error?e.message:"No se pudo preparar la salida a Caribbean.");
+    }
     finally{setHandoffLoading(false);}
   };
 
