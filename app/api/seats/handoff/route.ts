@@ -366,8 +366,12 @@ export async function POST(request: NextRequest) {
     console.info("[CinemaFlow handoff] order mutation returned", { showingId: showing.showingId });
     const order = orderData?.addOrUpdateOrder?.order;
     const orderItems = Array.isArray(order?.orderItems) ? order.orderItems : [];
-    const createdTickets: { id: string; seatName: string; ticketTypeId: string }[] = orderItems
-      .filter((item: { type?: string; ticket?: { id?: string | number; seatName?: string; ticketTypeId?: string | number } }) => item.type === "ticket" && item.ticket?.id)
+    // Caribbean may append a non-ticket order item (for example a booking fee).
+    // Validate the ticket items independently instead of requiring the whole
+    // order to contain tickets only.
+    const ticketOrderItems = orderItems.filter((item: { type?: string }) => String(item.type || "").toLowerCase() === "ticket");
+    const createdTickets: { id: string; seatName: string; ticketTypeId: string }[] = ticketOrderItems
+      .filter((item: { ticket?: { id?: string | number } }) => item.ticket?.id)
       .map((item: { ticket: { id: string | number; seatName?: string; ticketTypeId?: string | number } }) => ({
         id: String(item.ticket.id),
         seatName: String(item.ticket.seatName || "").trim(),
@@ -381,6 +385,7 @@ export async function POST(request: NextRequest) {
       siteMatches: String(order?.siteId ?? "") === String(showing.cinema.siteId),
       expectedItemCount: ticketSelections.length,
       actualItemCount: orderItems.length,
+      ticketOrderItemCount: ticketOrderItems.length,
       ticketCount: createdTickets.length,
       uniqueTicketIds: uniqueTicketIds.size,
       expectedTickets,
@@ -389,8 +394,7 @@ export async function POST(request: NextRequest) {
     if (
       !order?.id ||
       String(order.siteId) !== String(showing.cinema.siteId) ||
-      orderItems.length !== ticketSelections.length ||
-      orderItems.some((item: { type?: string }) => item.type !== "ticket") ||
+      ticketOrderItems.length !== ticketSelections.length ||
       createdTickets.length !== ticketSelections.length ||
       uniqueTicketIds.size !== createdTickets.length ||
       expectedTickets.some((ticket,index) => ticket !== returnedTickets[index])
