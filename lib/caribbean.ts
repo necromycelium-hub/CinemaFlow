@@ -180,7 +180,7 @@ export async function fetchCinemaShowtimes(cinema: CaribbeanCinema, requestedDat
       for (const link of links) {
         const start = textOnly(link[2]);
         const bookingUrl = officialBookingUrl(link[1]);
-        if (!bookingUrl || !/\b\d{1,2}:\d{2}\s*(?:am|pm)\b/i.test(start)) continue;
+        if (!bookingUrl || !/\b\d{1,2}:\d{2}\s*(?:am|pm)\b/i.test(start) || !isShowtimeEligible(currentDate, start)) continue;
         entries.push({ date: currentDate, start, bookingUrl, movieTitle: currentMovie });
       }
       results.set(key, entries);
