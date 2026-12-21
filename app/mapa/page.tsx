@@ -119,6 +119,7 @@ export default function SeatMapPage(){
     </section>
 
     {!showtimeEligible&&context?.date&&context?.time&&<div className="map-error" role="alert">Esta función ya comenzó o su hora pasó. No es elegible para seleccionar asientos ni continuar.</div>}
+    {!showtimeEligible&&context?.date&&context?.time&&<div className="map-error" role="alert">Esta función ya comenzó o su hora pasó. No es elegible para seleccionar asientos ni continuar.</div>}
     {error&&<div className="map-error">{error}</div>}
     {refreshNotice&&<div className="map-refresh-notice" role="status">{refreshNotice}</div>}
     {!map&&!error&&<div className="map-loading"><RefreshCw className="spin"/> Recuperando mapa…</div>}
