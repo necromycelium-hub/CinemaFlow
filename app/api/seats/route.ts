@@ -1,9 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
-import { officialBookingUrl } from "@/lib/caribbean";
+import { CINEMAS, officialBookingUrl } from "@/lib/caribbean";
 
 export const dynamic = "force-dynamic";
 
 const GRAPHQL_URL = "https://rd.caribbeancinemas.com/graphql";
+const CONFIG_QUERY = `
+  mutation ($clientConfigInput: ClientConfigInput!) {
+    addOrUpdateClientConfig(input: { clientConfigInput: $clientConfigInput }) {
+      clientConfig { ticketTypes { id name archivedAt channels } }
+    }
+  }
+`;
 const SEAT_CHART_QUERY = `
   query ($showingId: ID!, $orderId: ID) {
     seatChartForShowing(showingId: $showingId, orderId: $orderId) {
@@ -24,7 +31,7 @@ function parseShowingRoute(raw: string) {
   if (url.hostname !== "rd.caribbeancinemas.com") return null;
   const match = url.pathname.match(/^\/([^/]+)\/checkout\/showing\/([^/]+)\/(\d+)\/?$/);
   if (!match) return null;
-  return { cinemaSlug: match[1], movieSlug: match[2], showingId: match[3], bookingUrl: safeUrl };
+  const cinema = CINEMAS.find(item => item.id === match[1]);\n  if (!cinema) return null;\n  return { cinema, cinemaSlug: match[1], movieSlug: match[2], showingId: match[3], bookingUrl: safeUrl };
 }
 
 function normalizeSeatStatus(seat: Record<string, unknown>) {
@@ -52,15 +59,41 @@ export async function GET(request: NextRequest) {
 
   const seatMapUrl = `https://rd.caribbeancinemas.com/${showing.cinemaSlug}/checkout/seats/${showing.showingId}/`;
   try {
+    const commonHeaders = {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      Origin: "https://rd.caribbeancinemas.com",
+      Referer: seatMapUrl,
+      "User-Agent": "CinemaFlow/1.0 (+https://cinemaflow-senlie.vercel.app)",
+      "site-id": showing.cinema.siteId,
+      "circuit-id": showing.cinema.circuitId,
+      "client-type": "consumer",
+      "is-electron-mode": "false",
+      "showing-id": showing.showingId,
+    };
+
+    // Use the same official guest-session bootstrap as the ticket handoff.
+    const bootstrapResponse = await fetch(GRAPHQL_URL, {
+      method: "POST",
+      headers: commonHeaders,
+      body: JSON.stringify({
+        query: CONFIG_QUERY,
+        variables: { clientConfigInput: { version: null, action: "validate" } },
+      }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(12000),
+    });
+    const bootstrapPayload = await bootstrapResponse.json().catch(() => null);
+    const setCookieHeaders = (bootstrapResponse.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie?.()
+      ?? [bootstrapResponse.headers.get("set-cookie") ?? ""];
+    const cookie = setCookieHeaders.map(value => value.split(";")[0].trim()).filter(Boolean).join("; ");
+    if (!bootstrapResponse.ok || !bootstrapPayload?.data?.addOrUpdateClientConfig?.clientConfig || !cookie) {
+      throw new Error("Caribbean no pudo inicializar la sesión oficial para consultar los asientos.");
+    }
+
     const response = await fetch(GRAPHQL_URL, {
       method: "POST",
-      headers: {
-        Accept: "application/json",
-        "Content-Type": "application/json",
-        Origin: "https://rd.caribbeancinemas.com",
-        Referer: seatMapUrl,
-        "User-Agent": "CinemaFlow/1.0 (+https://cinemaflow-senlie.vercel.app)",
-      },
+      headers: { ...commonHeaders, Cookie: cookie },
       body: JSON.stringify({
         variables: { showingId: showing.showingId, orderId: null },
         query: SEAT_CHART_QUERY,
