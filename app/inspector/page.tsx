@@ -6,7 +6,10 @@ export default function InspectorPage() {
   const [copied, setCopied] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
   const [loader, setLoader] = useState("");
-  useEffect(() => { setLoader(`(()=>{const s=document.createElement("script");s.src="${window.location.origin}/cf-draft-inspector.js";s.onload=()=>console.log("CinemaFlow inspector loaded");document.head.appendChild(s)})()`); }, []);
+  useEffect(() => {
+    const origin = window.location.origin;
+    setLoader(`(()=>{const url="${origin}/cf-draft-inspector.js?v="+Date.now();const id="__cf_draft_inspector_loader";document.getElementById(id)?.remove();const s=document.createElement("script");s.id=id;s.src=url;s.onload=()=>setTimeout(()=>{if(window.__CF_DRAFT_INSPECTOR__?.installed){console.info("[CF] Inspector initialized; panel should be visible.")}else{console.error("[CF] Script downloaded, but inspector did not initialize. Check the first red error above.")}},0);s.onerror=()=>console.error("[CF] Could not load inspector script. Likely CSP/network block:",url);console.info("[CF] Loading inspector:",url);document.head.appendChild(s)})()`);
+  }, []);
   async function copyLoader() {
     try { await navigator.clipboard.writeText(loader); setCopied(true); }
     catch { setCopied(false); setShowHelp(true); }
@@ -21,13 +24,13 @@ export default function InspectorPage() {
         <ol style={{color:"#cbd5e1",lineHeight:1.8,paddingLeft:22}}>
           <li>Abre el checkout oficial de Caribbean en la misma pestaña.</li>
           <li>Abre Eruda Console y pega el cargador de abajo.</li>
-          <li>Presiona START antes de continuar el checkout.</li>
-          <li>Al regresar de AZUL, pega el mismo cargador otra vez.</li>
-          <li>EXPORT genera fragmentos pequeños para copiar.</li>
+          <li>Busca el mensaje <b>[CF] Inspector initialized</b>. Si falla, Eruda mostrará el motivo.</li>
+          <li>Cuando aparezca el panel, presiona START antes de continuar el checkout.</li>
+          <li>Al regresar de AZUL, pega el mismo cargador otra vez y usa EXPORT.</li>
         </ol>
-        <button onClick={copyLoader} disabled={!loader} style={{width:"100%",padding:13,borderRadius:9,border:0,background:"#f97316",color:"#111827",fontWeight:800,fontSize:15}}> {copied ? "Cargador copiado ✓" : "Copiar cargador para Eruda"} </button>
+        <button onClick={copyLoader} disabled={!loader} style={{width:"100%",padding:13,borderRadius:9,border:0,background:"#f97316",color:"#111827",fontWeight:800,fontSize:15}}>{copied ? "Cargador copiado ✓" : "Copiar cargador para Eruda"}</button>
         {(showHelp || true) && <pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere",background:"#020617",padding:12,borderRadius:8,color:"#e2e8f0",fontSize:12,marginTop:12}}>{loader}</pre>}
-        <p style={{fontSize:12,color:"#94a3b8"}}>Si la carga externa está bloqueada por la política del sitio, <a href="/cf-draft-inspector.js" target="_blank" style={{color:"#fdba74",textDecoration:"underline"}}>abre el script completo</a> y ejecútalo desde Eruda.</p>
+        <p style={{fontSize:12,color:"#94a3b8"}}>Si aparece un error de bloqueo, <a href="/cf-draft-inspector.js" target="_blank" style={{color:"#fdba74",textDecoration:"underline"}}>abre el script completo</a>, copia su contenido y pégalo directamente en Eruda Console.</p>
       </section>
       <section style={{marginTop:18,border:"1px solid #334155",borderRadius:14,padding:18}}>
         <h2 style={{fontSize:17,marginTop:0}}>Persistencia y privacidad</h2>
