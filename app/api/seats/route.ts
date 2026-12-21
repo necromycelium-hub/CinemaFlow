@@ -29,11 +29,11 @@ function parseShowingRoute(raw: string) {
   if (!safeUrl) return null;
   const url = new URL(safeUrl);
   if (url.hostname !== "rd.caribbeancinemas.com") return null;
-  const match = url.pathname.match(/^\/([^/]+)\/checkout\/showing\/([^/]+)\/(\d+)\/?$/);
+  const match = url.pathname.match(/^\/([^/]+)\/checkout\/(?:showing\/[^/]+\/|seats\/)(\d+)\/?$/);
   if (!match) return null;
   const cinema = CINEMAS.find(item => item.id === match[1]);
   if (!cinema) return null;
-  return { cinema, cinemaSlug: match[1], movieSlug: match[2], showingId: match[3], bookingUrl: safeUrl };
+  return { cinema, cinemaSlug: match[1], showingId: match[2], bookingUrl: safeUrl };
 }
 
 function normalizeSeatStatus(seat: Record<string, unknown>) {
