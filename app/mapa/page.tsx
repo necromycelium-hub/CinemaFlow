@@ -123,7 +123,7 @@ export default function SeatMapPage(){
       if(!response.ok) throw new Error(result.error||"No se pudo transferir la selección a Caribbean.");
       const checkoutUrl = typeof result.checkoutUrl === "string" ? new URL(result.checkoutUrl) : null;
       const bookingUrl = new URL(context.bookingUrl);
-      const showingMatch = bookingUrl.pathname.match(/^\/([^/]+)\/checkout\/showing\/[^/]+\/(\d+)\/?$/);
+      const showingMatch = bookingUrl.pathname.match(/^\/([^/]+)\/checkout\/(?:showing\/[^/]+\/|seats\/)(\d+)\/?$/);
       const expectedPath = showingMatch ? `/${showingMatch[1]}/checkout/seats/${showingMatch[2]}/` : "";
       const expectedTickets = selectedDetails.map(seat => `${seat.label}::${ticketChoices[seat.id]}`).sort();
       const returnedTickets = Array.isArray(result.tickets) ? result.tickets.map((ticket:{id:string|number;seatName:string;ticketTypeId:string|number}) => `${String(ticket.seatName).trim()}::${String(ticket.ticketTypeId)}`).sort() : [];
