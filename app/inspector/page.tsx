@@ -5,7 +5,7 @@ import { useState } from "react";
 export default function InspectorPage() {
   const [copied, setCopied] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
-  const loader = `(()=>{const s=document.createElement("script");s.src=location.origin+"/cf-draft-inspector.js";s.onload=()=>console.log("CinemaFlow inspector loaded");document.head.appendChild(s)})()`;
+  const loader = `(()=>{const s=document.createElement("script");s.src="${typeof window !== "undefined" ? window.location.origin : ""}/cf-draft-inspector.js";s.onload=()=>console.log("CinemaFlow inspector loaded");document.head.appendChild(s)})()`;
   async function copyLoader() {
     try { await navigator.clipboard.writeText(loader); setCopied(true); }
     catch { setCopied(false); setShowHelp(true); }
