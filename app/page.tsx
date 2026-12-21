@@ -116,7 +116,7 @@ export default function Home() {
     }));
   };
 
-  const loadSeatMap = async (bookingUrl: string, details?: { movie?: string; cinema?: string; time?: string }) => {
+  const loadSeatMap = async (bookingUrl: string, details?: { date?: string; movie?: string; cinema?: string; time?: string }) => {
     setSeatMapUrl(bookingUrl);
     setSeatMap(null);
     setChosenSeats([]);
@@ -279,7 +279,7 @@ export default function Home() {
                   {showtimeLoading ? <span className="subtle">Cargando funciones…</span> :
                     cinemaMovie?.showtimes?.filter(show=>isShowtimeEligible(show.date,show.start)).length ? cinemaMovie.showtimes.filter(show=>isShowtimeEligible(show.date,show.start)).map((show,i)=><div className="showtime-row" key={`${show.start}-${i}`}>
                       <div><strong>{timeLabel(show.start)}</strong><small>Horario publicado por Caribbean Cinemas</small><small>{moneyLabel()}</small>{availabilityLoading.includes(show.bookingUrl)?<span className="seat-status"><RefreshCw size={12} className="spin"/> Consultando asientos…</span>:availabilityByShowtime[show.bookingUrl]===null?<span className="seat-status unverified"><Armchair size={12}/> Disponibilidad no confirmada</span>:availabilityByShowtime[show.bookingUrl]?<span className={`seat-status ${availabilityByShowtime[show.bookingUrl]!.available===0?"sold-out":availabilityByShowtime[show.bookingUrl]!.available<=5?"low":""}`}><Armchair size={12}/>{availabilityByShowtime[show.bookingUrl]!.available===0?"Agotado":availabilityByShowtime[show.bookingUrl]!.available<=5?`Quedan ${availabilityByShowtime[show.bookingUrl]!.available} asientos`:`${availabilityByShowtime[show.bookingUrl]!.available} asientos disponibles`}</span>:<span className="seat-status"><Armchair size={12}/> Consultar disponibilidad</span>}</div>
-                      <button className="buy-btn" onClick={()=>{if(!isShowtimeEligible(show.date,show.start)){setSeatMapError("Esta función ya comenzó o su hora pasó. No es elegible para continuar.");return;}void loadSeatMap(show.bookingUrl,{movie:movie.title,cinema:selectedCinema?.name,time:timeLabel(show.start)});}}>Ver mapa <Armchair size={12}/></button>
+                      <button className="buy-btn" onClick={()=>{if(!isShowtimeEligible(show.date,show.start)){setSeatMapError("Esta función ya comenzó o su hora pasó. No es elegible para continuar.");return;}void loadSeatMap(show.bookingUrl,{movie:movie.title,cinema:selectedCinema?.name,date:show.date,time:timeLabel(show.start)});}}>Ver mapa <Armchair size={12}/></button>
                     </div>) : <div className="no-showtimes">No encontramos funciones publicadas para esta película, cine y fecha. <a href={OFFICIAL_CINEMA} target="_blank" rel="noreferrer">Ver en Caribbean <ExternalLink size={11}/></a></div>}
                   {seatMapUrl && cinemaMovie?.showtimes.some(item => item.bookingUrl === seatMapUrl) && <div className="seat-explorer">
                     <div className="seat-explorer-head"><div><span className="seat-eyebrow">DISPONIBILIDAD EN VIVO</span><strong>Mapa de asientos</strong><small>Elige tus asientos antes de continuar en Caribbean.</small></div><button className="seat-refresh" onClick={()=>loadSeatMap(seatMapUrl)} disabled={seatMapLoading}><RefreshCw size={13}/> Actualizar</button></div>
