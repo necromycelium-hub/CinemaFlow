@@ -376,6 +376,16 @@ export async function POST(request: NextRequest) {
     const expectedTickets = ticketSelections.map(ticket => `${ticket.seatName}::${ticket.ticketTypeId}`).sort();
     const returnedTickets = createdTickets.map(ticket => `${ticket.seatName}::${ticket.ticketTypeId}`).sort();
     const uniqueTicketIds = new Set(createdTickets.map(ticket => ticket.id));
+    const validation = {
+      hasOrderId: Boolean(order?.id),
+      siteMatches: String(order?.siteId ?? "") === String(showing.cinema.siteId),
+      expectedItemCount: ticketSelections.length,
+      actualItemCount: orderItems.length,
+      ticketCount: createdTickets.length,
+      uniqueTicketIds: uniqueTicketIds.size,
+      expectedTickets,
+      returnedTickets,
+    };
     if (
       !order?.id ||
       String(order.siteId) !== String(showing.cinema.siteId) ||
@@ -385,7 +395,8 @@ export async function POST(request: NextRequest) {
       uniqueTicketIds.size !== createdTickets.length ||
       expectedTickets.some((ticket,index) => ticket !== returnedTickets[index])
     ) {
-      throw new Error("Caribbean no confirmó exactamente los asientos y tipos de entrada solicitados. No continúes con un checkout incompleto.");
+      console.error("[CinemaFlow handoff] order validation mismatch", { showingId: showing.showingId, orderId: order?.id ? String(order.id) : null, ...validation });
+      throw new Error("Caribbean recibió la solicitud, pero devolvió una orden que no coincide con tu asiento/tarifa. La orden no se abrirá por seguridad. Revisa el detalle y vuelve a intentar.");
     }
 
     // Return to Caribbean's official seat/ticket step first. The browser must
