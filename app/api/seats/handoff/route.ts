@@ -357,6 +357,20 @@ export async function POST(request: NextRequest) {
       return { seatName: chosenSeats.get(item.seatId)!, ticketTypeId: String(selectedType.id) };
     });
 
+    // SAFETY PAUSE: the server-created guest session is not yet proven to be
+    // the same session used by the customer's browser checkout. Creating an
+    // order here reserves seats without guaranteeing the browser can continue.
+    // Keep validation live, but do not create more orphaned reservations.
+    console.warn("[CinemaFlow handoff] order creation paused pending browser-session continuity", {
+      showingId: showing.showingId, seatCount: ticketSelections.length,
+    });
+    return NextResponse.json({
+      status: "session_bridge_required",
+      error: "La selección está validada, pero pausamos la reserva automática hasta conectar la sesión de Caribbean con tu navegador. No se creó otra orden.",
+      showingId: showing.showingId,
+      validatedSeats: ticketSelections.map(item => item.seatName),
+    }, { status: 409, headers: { "Cache-Control": "no-store" } });
+
     stage = "create-order";
     console.info("[CinemaFlow handoff] validated seats and ticket types", { showingId: showing.showingId, seatCount: ticketSelections.length });
     // The mutation is intentionally executed only from this explicit user POST.
