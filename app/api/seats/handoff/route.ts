@@ -135,13 +135,14 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Se necesita una función y una selección de asientos válida." }, { status: 400 });
   }
   const showing = parseShowing(body.bookingUrl);
-  if (!showing) return NextResponse.json({ error: "La función no pertenece a una sucursal dominicana compatible." }, { status: 400 });\n  const showingId = showing.showingId;
+  if (!showing) return NextResponse.json({ error: "La función no pertenece a una sucursal dominicana compatible." }, { status: 400 });
+  const showingId = showing.showingId;
   const rawSelections = body.seatSelections as unknown[];
   const validSelections = rawSelections.flatMap(value => {
     if (!value || typeof value !== "object") return [];
     const item = value as { seatId?: unknown; ticketTypeId?: unknown };
     if (typeof item.seatId !== "string" || !item.seatId.trim()) return [];
-    if (typeof item.ticketTypeId !== "string" || !/^\\d+$/.test(item.ticketTypeId.trim())) return [];
+    if (typeof item.ticketTypeId !== "string" || !/^\d+$/.test(item.ticketTypeId.trim())) return [];
     return [{ seatId: item.seatId.trim(), ticketTypeId: item.ticketTypeId.trim() }];
   });
   const seatIds = [...new Set(validSelections.map(item => item.seatId))];
