@@ -135,7 +135,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Se necesita una función y una selección de asientos válida." }, { status: 400 });
   }
   const showing = parseShowing(body.bookingUrl);
-  if (!showing) return NextResponse.json({ error: "La función no pertenece a una sucursal dominicana compatible." }, { status: 400 });
+  if (!showing) return NextResponse.json({ error: "La función no pertenece a una sucursal dominicana compatible." }, { status: 400 });\n  const showingId = showing.showingId;
   const rawSelections = body.seatSelections as unknown[];
   const validSelections = rawSelections.flatMap(value => {
     if (!value || typeof value !== "object") return [];
@@ -226,7 +226,7 @@ export async function POST(request: NextRequest) {
       validatedSeats: ticketSelections.map(item => item.seatName),
     }, { status: 409, headers: { "Cache-Control": "no-store" } });
   } catch (error) {
-    console.error("[CinemaFlow handoff] failed", { stage, showingId: showing.showingId, message: error instanceof Error ? error.message : String(error) });
+    console.error("[CinemaFlow handoff] failed", { stage, showingId, message: error instanceof Error ? error.message : String(error) });
     return NextResponse.json({
       error: `${stage}: ${error instanceof Error ? error.message : "No se pudo validar la selección."}`,
     }, { status: 502, headers: { "Cache-Control": "no-store" } });
