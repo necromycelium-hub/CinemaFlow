@@ -43,6 +43,7 @@ export default function SeatMapPage(){
     };
   },[map]);
 
+  const showtimeEligible=!!(context?.date&&context?.time&&isShowtimeEligible(context.date,context.time));
   const selectedDetails=useMemo(()=>map?.rows.flatMap(row=>row.seats.map(seat=>({ ...seat, rowLabel:row.label, distanceRow:row.distanceRow }))).filter(seat=>selected.includes(seat.id))??[],[map,selected]);
   const physicalRowCount=useMemo(()=>map?.rows.filter(row=>row.distanceRow!==null&&row.distanceRow!==undefined).length??0,[map]);
   const visibleRows=useMemo(()=>{
@@ -53,6 +54,7 @@ export default function SeatMapPage(){
   },[map,section,physicalRowCount]);
 
   const toggle=(seat:Seat)=>{
+    if(!showtimeEligible){setError("Esta función ya comenzó o su hora pasó. No es elegible para continuar.");return;}
     if(seat.status!=="available") return;
     const next=selected.includes(seat.id)?selected.filter(id=>id!==seat.id):selected.length<10?[...selected,seat.id]:null;
     if(!next){setError("Puedes seleccionar hasta 10 asientos.");return;}
@@ -116,6 +118,7 @@ export default function SeatMapPage(){
       <div className="map-live-label"><span/> Datos de Caribbean Cinemas</div>
     </section>
 
+    {!showtimeEligible&&context?.date&&context?.time&&<div className="map-error" role="alert">Esta función ya comenzó o su hora pasó. No es elegible para seleccionar asientos ni continuar.</div>}
     {error&&<div className="map-error">{error}</div>}
     {refreshNotice&&<div className="map-refresh-notice" role="status">{refreshNotice}</div>}
     {!map&&!error&&<div className="map-loading"><RefreshCw className="spin"/> Recuperando mapa…</div>}
@@ -152,8 +155,8 @@ export default function SeatMapPage(){
 
       <section className="map-bottom">
         <div className="map-picked"><div className="map-check"><Check size={16}/></div><div><strong>{selected.length?selected.length+" asiento(s) seleccionado(s)":"Selecciona tus asientos"}</strong><span>{selected.length?selectedDetails.map(seat=>seat.label).filter(Boolean).join(" · ")||"Asientos seleccionados":"Los asientos se confirman en la plataforma oficial."}</span></div></div>
-        <button className="map-continue" onClick={continueToCaribbean} disabled={!selected.length||handoffLoading}>{handoffLoading?<><RefreshCw size={15} className="spin"/> Abriendo…</>:<>Abrir checkout oficial <ExternalLink size={15}/></>}</button>
-        <button className="map-continue" onClick={copySeatBridge} disabled={!selected.length}>{bridgeCopied?"Puente copiado ✓":"Copiar puente de asientos"}</button>
+        <button className="map-continue" onClick={continueToCaribbean} disabled={!selected.length||handoffLoading||!showtimeEligible}>{handoffLoading?<><RefreshCw size={15} className="spin"/> Abriendo…</>:<>Abrir checkout oficial <ExternalLink size={15}/></>}</button>
+        <button className="map-continue" onClick={copySeatBridge} disabled={!selected.length||!showtimeEligible}>{bridgeCopied?"Puente copiado ✓":"Copiar puente de asientos"}</button>
       </section>
       <p className="map-disclaimer">Tu selección no reserva asientos. Copia el puente una vez, guárdalo como marcador del navegador y ejecútalo en la página de asientos de Caribbean. Verifica visualmente cada asiento; la disponibilidad y la reserva solo se confirman en Caribbean. Consulta: {new Date(map.updatedAt).toLocaleString("es-DO")} · {map.source}.</p>
     </>}
