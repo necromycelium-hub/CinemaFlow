@@ -91,6 +91,19 @@ export function officialBookingUrl(raw: string): string | null {
   }
 }
 
+
+export function isShowtimeEligible(date: string, start: string, now = Date.now()) {
+  const match = start.match(/(\\d{1,2}):(\\d{2})\\s*(am|pm)/i);
+  if (!match || !/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) return false;
+  let hours = Number(match[1]) % 12;
+  if (match[3].toLowerCase() === "pm") hours += 12;
+  const minutes = Number(match[2]);
+  if (hours > 23 || minutes > 59) return false;
+  // Dominican Republic uses UTC-04:00 year-round.
+  const startsAt = new Date(date + "T" + String(hours).padStart(2, "0") + ":" + String(minutes).padStart(2, "0") + ":00-04:00").getTime();
+  return Number.isFinite(startsAt) && startsAt > now;
+}
+
 export async function fetchCinemaShowtimes(cinema: CaribbeanCinema, requestedDate: string, forceRefresh = false): Promise<CaribbeanMovie[]> {
   const url = new URL(cinema.showtimesUrl, BASE_URL);
   const response = await fetch(url, {
