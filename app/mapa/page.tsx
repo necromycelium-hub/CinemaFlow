@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, Check, ExternalLink, Minus, Plus, RefreshCw } from "lucide-react";
@@ -21,6 +21,7 @@ export default function SeatMapPage(){
   const [refreshing,setRefreshing]=useState(false);
   const [refreshNotice,setRefreshNotice]=useState("");
   const [handoffLoading,setHandoffLoading]=useState(false);
+  const handoffInFlight=useRef(false);
   const [ticketChoices,setTicketChoices]=useState<Record<string,string>>({});
   const [ticketOptions,setTicketOptions]=useState<TicketOption[]>([]);
   const [pendingSeat,setPendingSeat]=useState<Seat|null>(null);
@@ -108,8 +109,9 @@ export default function SeatMapPage(){
   };
 
   const continueToCaribbean=async()=>{
-    if(!context?.bookingUrl||!selected.length||handoffLoading) return;
+    if(!context?.bookingUrl||!selected.length||handoffInFlight.current) return;
     if(selected.some(seatId=>!ticketChoices[seatId])){setError("Asigna un tipo de entrada a cada asiento antes de continuar.");return;}
+    handoffInFlight.current=true;
     setHandoffLoading(true);setError("");setRefreshNotice("");
     try{
       const response=await fetch("/api/seats/handoff",{
@@ -137,7 +139,7 @@ export default function SeatMapPage(){
     }catch(e){
       setError(e instanceof DOMException&&e.name==="TimeoutError"?"Caribbean está tardando demasiado en responder. Tu selección sigue guardada; inténtalo de nuevo en un momento.":e instanceof Error?e.message:"No se pudo preparar la salida a Caribbean.");
     }
-    finally{setHandoffLoading(false);}
+    finally{handoffInFlight.current=false;setHandoffLoading(false);}
   };
 
   const back=()=>{ if(window.history.length>1) router.back(); else router.push("/"); };
