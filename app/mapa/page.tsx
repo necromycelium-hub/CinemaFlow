@@ -110,8 +110,6 @@ export default function SeatMapPage(){
   const continueToCaribbean=async()=>{
     if(!context?.bookingUrl||!selected.length||handoffLoading) return;
     if(selected.some(seatId=>!ticketChoices[seatId])){setError("Asigna un tipo de entrada a cada asiento antes de continuar.");return;}
-    const officialWindow=window.open("about:blank","_blank");
-    if(!officialWindow){setError("Permite las ventanas emergentes para continuar a Caribbean.");return;}
     setHandoffLoading(true);setError("");setRefreshNotice("");
     try{
       const response=await fetch("/api/seats/handoff",{
@@ -133,9 +131,8 @@ export default function SeatMapPage(){
       }
       sessionStorage.removeItem("cinemaflow:selected");
       sessionStorage.removeItem("cinemaflow:ticket-choices");
-      officialWindow.location.href=checkoutUrl.toString();
-      setRefreshNotice(`Caribbean confirmó la orden ${result.orderId} y ${result.tickets.length} ticket(s): ${result.tickets.map((ticket:{seatName:string})=>ticket.seatName).join(" · ")}. Continúa en el checkout oficial.`);
-    }catch(e){officialWindow.close();setError(e instanceof Error?e.message:"No se pudo preparar la salida a Caribbean.");}
+      window.location.assign(checkoutUrl.toString());
+    }catch(e){setError(e instanceof Error?e.message:"No se pudo preparar la salida a Caribbean.");}
     finally{setHandoffLoading(false);}
   };
 
