@@ -1,164 +1,223 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Check, ExternalLink, Minus, Plus, RefreshCw } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Check, Copy, ExternalLink, Puzzle, RefreshCw, X } from "lucide-react";
+import { parseShowing } from "@/lib/caribbean";
+import { MAX_SEATS, parseSelection, reconcile, type PickedSeat, type Seat, type Snapshot } from "@/lib/seats";
+import { Artwork, Brand, formatDay, Sheet, timeLabel } from "../ui";
+import { Auditorium } from "./auditorium";
+import "./mapa.css";
 
-type Seat = { id:string; label:string; status:"available"|"unavailable"|"reserved"|"broken"|"house"|"aisle"; kind?:string; distanceMeters?:number|null };
-type SeatMapData = { rows:{label:string;distanceRow?:number|null;seats:Seat[]}[]; screenLabel?:string; updatedAt:string; source:string; totalSeats?:number; availableSeats?:number; chartName?:string };
-type Context = { bookingUrl:string; movie?:string; cinema?:string; time?:string };
+function restore(data: Snapshot) {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem("cinemaflow:picks:" + data.showingId) || "null");
+    if (saved?.chartId === data.chartId && parseSelection(saved.seats)) return saved.seats;
+  } catch {}
+  return [];
+}
 
-export default function SeatMapPage(){
-  const router=useRouter();
-  const [map,setMap]=useState<SeatMapData|null>(null);
-  const [context,setContext]=useState<Context|null>(null);
-  const [selected,setSelected]=useState<string[]>([]);
-  const [zoom,setZoom]=useState(1);
-  const [section,setSection]=useState<"all"|"front"|"middle"|"back">("all");
-  const [error,setError]=useState("");
-  const [refreshing,setRefreshing]=useState(false);
-  const [refreshNotice,setRefreshNotice]=useState("");
-  const [handoffLoading,setHandoffLoading]=useState(false);
-
-  useEffect(()=>{
-    try {
-      const raw=sessionStorage.getItem("cinemaflow:seatmap");
-      const ctx=sessionStorage.getItem("cinemaflow:seatcontext");
-      if(raw) setMap(JSON.parse(raw));
-      if(ctx) setContext(JSON.parse(ctx));
-      const picks=sessionStorage.getItem("cinemaflow:selected");
-      if(picks) setSelected(JSON.parse(picks));
-    } catch { setError("No pudimos recuperar este mapa. Vuelve a seleccionar la función."); }
-  },[]);
-
-  const counts=useMemo(()=>{
-    const seats=map?.rows.flatMap(r=>r.seats)||[];
-    return {
-      available:seats.filter(s=>s.status==="available").length,
-      reserved:seats.filter(s=>s.status==="reserved").length,
-      other:seats.filter(s=>["unavailable","broken","house"].includes(s.status)).length
+function carry(path: string, labels: string[], until: number) {
+  return new Promise<boolean>(resolve => {
+    const root = document.documentElement;
+    const finish = (ok: boolean) => {
+      window.clearTimeout(timer);
+      document.removeEventListener("cf:stored", acknowledge);
+      delete root.dataset.cfRequest;
+      resolve(ok);
     };
-  },[map]);
+    const acknowledge = () => finish(true);
+    const timer = window.setTimeout(() => finish(false), 2400);
+    document.addEventListener("cf:stored", acknowledge, { once: true });
+    root.dataset.cfRequest = JSON.stringify({ path, labels, until });
+    document.dispatchEvent(new Event("cf:send"));
+  });
+}
 
-  const selectedDetails=useMemo(()=>map?.rows.flatMap(row=>row.seats.map(seat=>({ ...seat, rowLabel:row.label, distanceRow:row.distanceRow }))).filter(seat=>selected.includes(seat.id))??[],[map,selected]);
-  const physicalRowCount=useMemo(()=>map?.rows.filter(row=>row.distanceRow!==null&&row.distanceRow!==undefined).length??0,[map]);
-  const visibleRows=useMemo(()=>{
-    if(!map||section==="all") return map?.rows??[];
-    const lower=section==="front"?1:section==="middle"?Math.floor(physicalRowCount/3)+1:Math.floor((physicalRowCount*2)/3)+1;
-    const upper=section==="front"?Math.max(1,Math.ceil(physicalRowCount/3)):section==="middle"?Math.max(1,Math.floor((physicalRowCount*2)/3)):physicalRowCount;
-    return map.rows.filter(row=>row.distanceRow!==null&&row.distanceRow!==undefined&&row.distanceRow>=lower&&row.distanceRow<=upper);
-  },[map,section,physicalRowCount]);
+export default function SeatMapPage() {
+  const [map, setMap] = useState<Snapshot>();
+  const [selected, setSelected] = useState<PickedSeat[]>([]);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState<"loading"|"checkout"|"">("loading");
+  const [auto, setAuto] = useState(false);
+  const [help, setHelp] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [official, setOfficial] = useState("");
+  const [expired, setExpired] = useState(false);
+  const lock = useRef(false);
+  const current = useRef<{ chartId: string; showingId: string; seats: PickedSeat[] } | null>(null);
+  const [manual, setManual] = useState(false);
+  const labels = selected.map(s => s.label).join(", ");
 
-  const toggle=(seat:Seat)=>{
-    if(seat.status!=="available") return;
-    if(selected.includes(seat.id)){
-      const next=selected.filter(id=>id!==seat.id);
-      setSelected(next);
-      sessionStorage.setItem("cinemaflow:selected",JSON.stringify(next));
-      return;
-    }
-    if(selected.length>=10){setError("Puedes seleccionar hasta 10 asientos por compra.");return;}
-    const next=[...selected,seat.id];
-    setSelected(next);
-    sessionStorage.setItem("cinemaflow:selected",JSON.stringify(next));
-  };
+  const load = useCallback(async (signal?: AbortSignal) => {
+    if (lock.current) return;
+    setError(""); setNotice(""); setBusy("loading"); setManual(false);
+    try {
+      const url = new URLSearchParams(location.search).get("bookingUrl") || "";
+      const showing = parseShowing(url);
+      if (!showing) throw new Error("Elige una película y un horario para ver la sala.");
+      setOfficial(showing.seatMapUrl);
+      const response = await fetch(`/api/seats?bookingUrl=${encodeURIComponent(url)}`, { signal, cache: "no-store" });
+      const data = await response.json();
+      if (signal?.aborted) return;
+      setExpired(response.status === 410);
+      if (!response.ok || data.status !== "live" || data.showingId !== showing.showingId) {
+        throw new Error(data.error || "Mapa no disponible.");
+      }
+      const stored = current.current;
+      const previous = stored && stored.showingId === data.showingId && stored.chartId === data.chartId ? stored.seats : restore(data);
+      const retained = reconcile(data.rows, previous);
+      setMap(data);
+      setSelected(retained);
+      if (previous.length !== retained.length) setNotice("Quitamos los asientos que dejaron de estar libres.");
+    } catch (e) {
+      if (!signal?.aborted) setError(e instanceof Error && !(e instanceof TypeError) ? e.message : "No se pudo actualizar la sala.");
+    } finally { if (!signal?.aborted) setBusy(""); }
+  }, []);
 
-  const refresh=async()=>{
-    if(!context?.bookingUrl) return;
-    setRefreshing(true);setError("");setRefreshNotice("");
-    try{
-      const r=await fetch(`/api/seats?bookingUrl=${encodeURIComponent(context.bookingUrl)}`,{cache:"no-store"});
-      const d=await r.json();
-      if(!r.ok) throw new Error(d.reason||d.error||"No se pudo actualizar el mapa.");
-      const availableIds=new Set<string>((d.rows||[]).flatMap((row:{seats?:Seat[]})=>(row.seats||[]).filter((seat:Seat)=>seat.status==="available").map((seat:Seat)=>seat.id)));
-      const retained=selected.filter(id=>availableIds.has(id));
-      const removed=selected.length-retained.length;
-      setMap(d);setSelected(retained);
-      sessionStorage.setItem("cinemaflow:seatmap",JSON.stringify(d));
-      sessionStorage.setItem("cinemaflow:selected",JSON.stringify(retained));
-      setRefreshNotice(removed?`${removed} asiento(s) de tu selección ya no aparecen disponibles y se quitaron.`:"Mapa actualizado. Conservamos tus asientos seleccionados que siguen disponibles.");
-    }catch(e){setError(e instanceof Error?e.message:"No se pudo actualizar.");setRefreshNotice("");}
-    finally{setRefreshing(false);}
-  };
+  useEffect(() => {
+    const controller = new AbortController();
+    const detect = () => setAuto(document.documentElement.dataset.cfReady === "1");
+    const resume = (event: PageTransitionEvent) => {
+      if (event.persisted) { lock.current = false; void load(controller.signal); }
+    };
+    document.addEventListener("cf:ready", detect);
+    window.addEventListener("pageshow", resume);
+    detect();
+    void load(controller.signal);
+    return () => {
+      controller.abort();
+      document.removeEventListener("cf:ready", detect);
+      window.removeEventListener("pageshow", resume);
+    };
+  }, [load]);
 
-  const continueToCaribbean=async()=>{
-    if(!context?.bookingUrl||!selected.length||handoffLoading) return;
-    const officialWindow=window.open("about:blank","_blank");
-    if(!officialWindow){setError("Permite las ventanas emergentes para continuar a Caribbean.");return;}
-    setHandoffLoading(true);setError("");setRefreshNotice("");
-    try{
-      const response=await fetch("/api/seats/handoff",{
-        method:"POST",
-        headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({bookingUrl:context.bookingUrl,seatIds:selected}),
+  useEffect(() => {
+    if (!map) return;
+    current.current = { showingId: map.showingId, chartId: map.chartId, seats: selected };
+    try {
+      sessionStorage.setItem("cinemaflow:picks:" + map.showingId, JSON.stringify({ chartId: map.chartId, seats: selected }));
+    } catch {}
+  }, [map, selected]);
+
+  useEffect(() => {
+    if (!map) return;
+    const timer = setInterval(() => { if (map.startsAt <= Date.now()) setExpired(true); }, 15000);
+    return () => clearInterval(timer);
+  }, [map]);
+
+  function remove(id: string) {
+    if (busy) return;
+    setSelected(selected.filter(s => s.id !== id));
+    setError(""); setNotice(""); setManual(false);
+  }
+
+  function toggle(seat: Seat) {
+    if (busy || expired || seat.status !== "available") return;
+    if (selected.some(s => s.id === seat.id)) return remove(seat.id);
+    if (selected.length >= MAX_SEATS) return setError("Puedes elegir hasta 10 asientos.");
+    setError(""); setNotice(""); setManual(false);
+    setSelected([...selected, { id: seat.id, label: seat.label }]);
+  }
+
+  async function checkout() {
+    if (!map || lock.current || busy || expired || !selected.length) return;
+    lock.current = true;
+    setBusy("checkout"); setError(""); setNotice(""); setManual(false);
+    let leaving = false;
+    try {
+      const response = await fetch("/api/seats/handoff", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bookingUrl: map.bookingUrl, chartId: map.chartId, seats: selected }),
+        signal: AbortSignal.timeout(20000),
       });
-      const result=await response.json();
-      if(!response.ok) throw new Error(result.error||"No se pudo validar la selección.");
-      if(!result.checkoutUrl) throw new Error("Caribbean no devolvió el checkout oficial.");
-      officialWindow.location.href=result.checkoutUrl;
-      setRefreshNotice(result.message||"Abriendo Caribbean Cinemas. Selecciona y confirma allí tus asientos.");
-    }catch(e){officialWindow.close();setError(e instanceof Error?e.message:"No se pudo abrir Caribbean.");}
-    finally{setHandoffLoading(false);}
-  };
+      const result = await response.json();
+      if (response.status === 409) {
+        setMap(result.snapshot); setSelected(result.seats); setNotice(result.error); return;
+      }
+      if (response.status === 410) { setExpired(true); return; }
+      if (!response.ok || result.status !== "validated" || result.checkoutUrl !== official ||
+          result.showingId !== map.showingId || JSON.stringify(result.selectedSeats) !== JSON.stringify(selected.map(s => s.label))) {
+        setError(result.error || "No pudimos validar tus asientos. Actualiza la sala."); return;
+      }
+      if (auto && !(await carry(new URL(official).pathname, result.selectedSeats, result.expiresAt))) {
+        setError("El complemento no respondió. Puedes continuar manualmente o volver a intentar.");
+        setManual(true); return;
+      }
+      window.location.assign(official);
+      leaving = true;
+    } catch { setError("No pudimos conectar con Caribbean. Inténtalo de nuevo."); }
+    finally { if (!leaving) { lock.current = false; setBusy(""); } }
+  }
 
-  const back=()=>{ if(window.history.length>1) router.back(); else router.push("/"); };
+  async function copy() {
+    try { await navigator.clipboard.writeText(labels); setCopied(true); setTimeout(() => setCopied(false), 2000); }
+    catch { setNotice("Selecciona y copia los números de asiento manualmente."); }
+  }
 
   return <main className="map-page">
-    <header className="map-topbar">
-      <button className="map-back" onClick={back}><ArrowLeft size={17}/> <span>Volver</span></button>
-      <Link className="map-brand" href="/"><span className="map-brand-icon">C</span> Cinema<span>Flow</span></Link>
-      <button className="map-refresh" onClick={refresh} disabled={refreshing||!context}><RefreshCw size={15} className={refreshing?"spin":""}/> <span>Actualizar</span></button>
+    <header className="wrap map-top">
+      <Link className="icon" href="/?horarios" aria-label="Volver a los horarios"><ArrowLeft size={21}/></Link>
+      <Brand/>
+      <button className="icon" aria-label="Actualizar mapa" disabled={!!busy || !official || expired} onClick={() => void load()}>
+        <RefreshCw size={18} className={busy === "loading" ? "spin" : ""}/>
+      </button>
     </header>
-
-    <section className="map-heading">
-      <div>
-        <div className="map-kicker"><span/> MAPA DE DISPONIBILIDAD</div>
-        <h1>Elige tu <em>asiento.</em></h1>
-        <p>{[context?.movie,context?.cinema,context?.time].filter(Boolean).join(" · ")||"Distribución de la sala"}</p>
-      </div>
-      <div className="map-live-label"><span/> Datos de Caribbean Cinemas</div>
-    </section>
-
-    {error&&<div className="map-error">{error}</div>}
-    {refreshNotice&&<div className="map-refresh-notice" role="status">{refreshNotice}</div>}
-    {!map&&!error&&<div className="map-loading"><RefreshCw className="spin"/> Recuperando mapa…</div>}
-
-    {map&&<>
-      <section className="map-stats">
-        <div><strong>{counts.available}</strong><span>Disponibles</span></div>
-        <div><strong>{counts.reserved}</strong><span>Reservados</span></div>
-        <div><strong>{counts.other}</strong><span>No disponibles</span></div>
-        <div className="map-selection-stat"><strong>{selected.length}</strong><span>Tu selección</span></div>
-      </section>
-
-      <section className="map-workspace">
-        <div className="map-canvas-head"><div><strong>{map.chartName||"Vista de sala"}</strong><span>Explora el auditorio completo o acércate a una zona por filas.</span></div>
-          <div className="map-zoom"><button aria-label="Reducir zoom" onClick={()=>setZoom(z=>Math.max(.65,z-.1))}><Minus size={15}/></button><span>{Math.round(zoom*100)}%</span><button aria-label="Aumentar zoom" onClick={()=>setZoom(z=>Math.min(1.5,z+.1))}><Plus size={15}/></button><button onClick={()=>setZoom(1)}>Ajustar</button></div>
+    {!map || expired ? <section className="empty wrap" role="status">
+      {busy && !expired ? <><RefreshCw className="spin"/><p>Consultando la sala…</p></> : <>
+        <h2>{expired ? "Esta función ya no está en cartelera" : error}</h2>
+        {official && !expired && <a className="primary" href={official}>Ver en Caribbean <ArrowUpRight size={18}/></a>}
+        <Link className="secondary" href="/">Volver a la cartelera</Link>
+      </>}
+    </section> : <div className="map-content wrap">
+      <section className="map-title">
+        <Artwork src={map.poster}/>
+        <div><h1>{map.movie}</h1>
+          <p>{map.cinema} <span>·</span> {formatDay(map.date)} <span>·</span> {timeLabel(map.time)}</p>
         </div>
-        <div className="map-section-filter" aria-label="Explorar sección de la sala"><button className={section==="all"?"active":""} onClick={()=>setSection("all")}>Sala completa</button><button className={section==="front"?"active":""} onClick={()=>setSection("front")}>Delantera</button><button className={section==="middle"?"active":""} onClick={()=>setSection("middle")}>Central</button><button className={section==="back"?"active":""} onClick={()=>setSection("back")}>Trasera</button></div>
-        <div className="map-scroll">
-          <div className="map-scaled" style={{transform:`scale(${zoom})`}}>
-            <div className="map-screen-wrap"><div className="map-screen-glow"/><div className="map-screen">{map.screenLabel||"PANTALLA"}</div></div>
-            <div className="map-rows">{visibleRows.map((row,rowIndex)=><div className="map-row" key={`${row.label||"aisle"}-${rowIndex}`}><span className="map-row-label">{row.label}</span>{row.seats.map(seat=><button key={seat.id} aria-label={`Fila ${row.label||"pasillo"}, asiento ${seat.label||"sin número"}, ${seat.status}`} title={seat.label?`${seat.label} · ${seat.status}`:seat.status} className={`map-seat ${seat.status} ${String(seat.kind||"").toLowerCase().replace(/[^a-z0-9-]/g,"-")} ${selected.includes(seat.id)?"selected":""}`} onClick={()=>toggle(seat)}>{seat.status==="aisle"?"":seat.label}</button>)}</div>)}</div>
+      </section>
+      <Auditorium key={map.chartId} data={map} selected={selected} toggle={toggle} busy={!!busy}/>
+      <aside className="order">
+        <div className="order-intro">
+          <h2>Elige tus asientos</h2>
+          <p>La disponibilidad puede cambiar. La compra se confirma en Caribbean.</p>
+        </div>
+        <div className="order-controls">
+          <div className="selection-info">
+            {auto ? <strong className="auto"><Check size={16}/> Preselección activa</strong> :
+              <button className="activate" onClick={() => setHelp(true)}><Puzzle size={16}/>Activar preselección</button>}
+            <span aria-live="polite">{selected.length} / {MAX_SEATS}</span>
           </div>
+          {selected.length > 0 && <div className="pick-strip"><div className="picks">{selected.map(seat =>
+            <button key={seat.id} disabled={!!busy} aria-label={`Quitar ${seat.label}`} onClick={() => remove(seat.id)}>{seat.label}<X size={14}/></button>
+          )}</div>
+            {!auto && <button className="copy" onClick={copy} aria-label="Copiar asientos">{copied ? <Check size={17}/> : <Copy size={17}/>}</button>}
+          </div>}
+          <small className="instruction">{auto ? "En Caribbean, elige la tarifa de cada asiento." : "En modo manual vuelves a marcar los asientos."}</small>
+          {(error || notice || !map.availableSeats) && <div role="alert" className="notice">{error || notice || "No quedan asientos libres."}</div>}
+          {manual && <a className="text-link" href={official}>Continuar sin preselección <ExternalLink size={16}/></a>}
+          <button id="cf-checkout" className="primary" disabled={!selected.length || !!busy} onClick={checkout}>
+            {busy === "checkout" ? <><RefreshCw className="spin" size={18}/> Verificando asientos…</> :
+              <>{auto ? "Llevar asientos a Caribbean" : "Abrir mapa de Caribbean"} <ArrowUpRight size={19}/></>}
+          </button>
         </div>
-        <div className="map-legend">
-          <span><i className="available"/>Disponible</span><span><i className="reserved"/>Reservado</span><span><i className="unavailable"/>No disponible</span><span><i className="selected"/>Seleccionado</span>
-        </div>
-      </section>
-
-      <section className="map-distance-panel">
-        <div className="map-distance-heading"><div><span className="map-distance-eyebrow">PERSPECTIVA DE SALA</span><strong>Ubicación respecto a la pantalla</strong><p>Posición real según el orden de filas publicado por Caribbean.</p></div><div className="map-distance-icon">↗</div></div>
-        {selectedDetails.length ? <div className="map-distance-selections">{selectedDetails.map(seat=><div key={seat.id}><strong>{seat.label}</strong><span>{seat.rowLabel ? `Fila ${seat.rowLabel} · ${seat.distanceRow} de ${physicalRowCount}` : "Fila identificada por Caribbean"}</span></div>)}</div> : <div className="map-distance-empty">Selecciona un asiento para identificar su fila y su posición relativa frente a la pantalla.</div>}
-        <p className="map-distance-note">La fuente oficial publica la distribución y el orden de las filas, pero no las dimensiones físicas de la sala ni la distancia en metros entre pantalla y asientos. Por eso no mostramos metros inventados. Si conseguimos un plano acotado o medidas verificables, podremos calibrar la distancia real.</p>
-      </section>
-
-      <section className="map-bottom">
-        <div className="map-picked"><div className="map-check"><Check size={16}/></div><div><strong>{selected.length?selected.length+" asiento(s) seleccionado(s)":"Selecciona tus asientos"}</strong><span>{selected.length?selectedDetails.map(seat=>seat.label).filter(Boolean).join(" · ")||"Asientos seleccionados":"Confirma los asientos nuevamente en Caribbean Cinemas."}</span></div></div>
-        <button className="map-continue" onClick={continueToCaribbean} disabled={!selected.length||handoffLoading}>{handoffLoading?<><RefreshCw size={15} className="spin"/> Verificando…</>:<>Continuar con {selected.length||""} asiento(s) <ExternalLink size={15}/></>}</button>
-      </section>
-      <p className="map-disclaimer">CinemaFlow muestra disponibilidad y valida tu selección. La selección definitiva de asientos, las boletas y el pago se confirman exclusivamente en Caribbean Cinemas. Consulta: {new Date(map.updatedAt).toLocaleString("es-DO")} · {map.source}.</p>
-    </>}
+        <small className="updated">Última consulta · {new Date(map.updatedAt).toLocaleTimeString("es-DO",{hour:"2-digit",minute:"2-digit",timeZone:"America/Santo_Domingo"})}</small>
+      </aside>
+    </div>}
+    {help && <Sheet label="Preselección en Caribbean" close={() => setHelp(false)}>
+      <div className="sheet-scroll setup">
+        <span className="eyebrow">Configuración opcional</span>
+        <h2>Marca tus asientos una sola vez</h2>
+        <p>El complemento lleva los números de asiento a la misma pestaña de Caribbean. Tú decides si entras como invitado, eliges las boletas y completas el pago.</p>
+        <ol>
+          <li>Instala Tampermonkey en <a href="https://addons.mozilla.org/es/firefox/addon/tampermonkey/" target="_blank" rel="noreferrer">Firefox para Android</a> o en <a href="https://www.tampermonkey.net/" target="_blank" rel="noreferrer">tu navegador de escritorio</a>. Usa ese navegador para abrir CinemaFlow.</li>
+          <li><a href="/cinemaflow.user.js" target="_blank" rel="noreferrer">Instala CinemaFlow · Asientos</a> y actualiza esta página.</li>
+          <li>Elige tus asientos y pulsa «Llevar asientos a Caribbean». Al entrar, espera a que se marque cada asiento y confirma su tarifa.</li>
+        </ol>
+        <p className="hint">Tienes dos minutos para trasladar los asientos. El complemento solo interactúa con el mapa. No lee tus credenciales ni tus datos de pago. Si la sala cambia, revisa la selección en Caribbean.</p>
+        <a className="secondary" href={official}>Elegir directamente en Caribbean <ExternalLink size={16}/></a>
+      </div>
+    </Sheet>}
   </main>;
 }

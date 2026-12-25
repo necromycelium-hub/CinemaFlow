@@ -16,12 +16,17 @@ export type CaribbeanShowtime = {
   start: string;
   bookingUrl: string;
   movieTitle: string;
+  startsAt: number;
+  cinemaId: string;
 };
 
 export type CaribbeanMovie = {
   id: string;
   title: string;
   poster_path?: string | null;
+  duration?: string;
+  genre?: string;
+  rating?: string;
   showtimes: CaribbeanShowtime[];
 };
 
@@ -84,109 +89,118 @@ export function officialBookingUrl(raw: string): string | null {
   try {
     const url = new URL(raw, BASE_URL);
     const host = url.hostname.toLowerCase();
-    if (url.protocol !== "https:" || !(host === "rd.caribbeancinemas.com" || host === "caribbeancinemas.com" || host.endsWith(".caribbeancinemas.com") || host === "caribbeanpay.com" || host.endsWith(".caribbeanpay.com"))) return null;
+    if (url.username || url.password || url.port || url.protocol !== "https:" || !(host === "rd.caribbeancinemas.com" || host === "caribbeancinemas.com" || host.endsWith(".caribbeancinemas.com") || host === "caribbeanpay.com" || host.endsWith(".caribbeanpay.com"))) return null;
     return url.toString();
   } catch {
     return null;
   }
 }
 
-export async function fetchCinemaShowtimes(cinema: CaribbeanCinema, requestedDate: string, forceRefresh = false): Promise<CaribbeanMovie[]> {
-  const url = new URL(cinema.showtimesUrl, BASE_URL);
-  const response = await fetch(url, {
+
+export function parseShowing(raw: string) {
+  const safe = officialBookingUrl(raw);
+  if (!safe) return null;
+  const url = new URL(safe);
+  if (url.origin !== new URL(BASE_URL).origin || url.search || url.hash) return null;
+  const match = url.pathname.match(/^\/([a-z0-9-]+)\/checkout\/(?:showing\/[^/]+\/|seats\/)([1-9]\d{0,15})\/?$/);
+  if (!match) return null;
+  // Novo-Centro's registry ID differs from its public URL.
+  const cinema = CINEMAS.find(c => c.cinemaUrl === match[1] + "/");
+  if (!cinema) return null;
+  return {
+    cinema, showingId: match[2],
+    seatMapUrl: `${BASE_URL}${cinema.cinemaUrl}checkout/seats/${match[2]}/`,
+  };
+}
+
+export const titleKey = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-");
+
+export function startTime(date: string, start: string) {
+  const time = start.match(/^([1-9]|0[1-9]|1[0-2]):([0-5]\d)\s*([ap])m$/i);
+  if (!time) return NaN;
+  const hour = Number(time[1]) % 12 + (time[3].toLowerCase() === "p" ? 12 : 0);
+  return Date.parse(`${date}T${String(hour).padStart(2, "0")}:${time[2]}:00-04:00`);
+}
+
+const genres: Record<string,string> = {
+  "Action":"Acción", "Adventure":"Aventura", "Animation":"Animación", "Comedy":"Comedia",
+  "Fantasy":"Fantasía", "Science Fiction":"Ciencia ficción", "Horror":"Terror",
+  "Thriller":"Suspenso", "Family":"Familiar", "Documentary":"Documental", "Mystery":"Misterio",
+};
+
+function movieMetadata(html: string) {
+  const metadata = new Map<string, Pick<CaribbeanMovie,"poster_path"|"rating"|"duration"|"genre">>();
+  for (const script of html.matchAll(/<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
+    try {
+      const json = JSON.parse(script[1]);
+      for (const movie of json?.["@graph"] ?? [json]) {
+        if (movie?.["@type"] !== "Movie" || typeof movie.name !== "string") continue;
+        const duration = /^PT(?:(\d+)H)?(?:(\d+)M)?$/.exec(movie.duration);
+        const genre = typeof movie.genre === "string" ? movie.genre : "";
+        const image = movie.image ?? movie.thumbnailUrl;
+        metadata.set(titleKey(movie.name), {
+          poster_path: typeof image === "string" && /^https:\/\/indy-systems\.imgix\.net\/[\w-]+\?/i.test(image) ? image : null,
+          rating: typeof movie.contentRating === "string" ? movie.contentRating : undefined,
+          duration: duration ? [duration[1] && duration[1] + " h", duration[2] && duration[2] + " min"].filter(Boolean).join(" ") : undefined,
+          genre: genres[genre] || genre,
+        });
+      }
+    } catch { /* A malformed metadata block must not hide valid showtimes. */ }
+  }
+  return metadata;
+}
+
+export function parseSchedule(cinema: CaribbeanCinema, html: string, now = Date.now()) {
+  const headings = [...html.matchAll(/<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1\s*>/gi)];
+  const metadata = movieMetadata(html);
+  const results = new Map<string, CaribbeanMovie>();
+  const seen = new Set<string>();
+  let date = "";
+  for (let i = 0; i < headings.length; i++) {
+    const heading = headings[i];
+    const title = textOnly(heading[2]);
+    const iso = dateToIso(title);
+    if (iso) { date = iso; continue; }
+    if (!date || !title) continue;
+    const block = html.slice(heading.index! + heading[0].length, headings[i+1]?.index);
+    const links = block.matchAll(/<a\b[^>]*\bhref\s*=\s*["']([^"']*\/checkout\/showing\/[^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi);
+    for (const link of links) {
+      const bookingUrl = officialBookingUrl(link[1]);
+      const showing = bookingUrl && parseShowing(bookingUrl);
+      if (!showing || showing.cinema.id !== cinema.id || seen.has(showing.showingId)) continue;
+      const start = textOnly(link[2]);
+      const startsAt = startTime(date, start);
+      if (!Number.isFinite(startsAt)) continue;
+      seen.add(showing.showingId);
+      if (startsAt <= now) continue;
+      const id = titleKey(title);
+      const movie: CaribbeanMovie = results.get(id) ?? {
+        id: cinema.id + ":" + id, title, ...metadata.get(id), showtimes: [],
+      };
+      movie.showtimes.push({ date, start, startsAt, bookingUrl: bookingUrl!, movieTitle: title, cinemaId: cinema.id });
+      results.set(id, movie);
+    }
+  }
+  if (!seen.size && !(!date && /<h1>Showtimes<\/h1>/i.test(html) && /<h2>COMING SOON<\/h2>/i.test(html) && !html.includes("/checkout/showing/"))) {
+    throw new CaribbeanSourceError("La cartelera de " + cinema.name + " no tiene el formato esperado.");
+  }
+  return [...results.values()];
+}
+
+export async function fetchSchedule(cinema: CaribbeanCinema, forceRefresh = false) {
+  const response = await fetch(new URL(cinema.showtimesUrl, BASE_URL), {
     headers: { Accept: "text/html", "User-Agent": "CinemaFlow/1.0 (+https://cinemaflow-senlie.vercel.app)" },
     ...(forceRefresh ? { cache: "no-store" as const } : { next: { revalidate: CACHE_SECONDS } }),
     signal: AbortSignal.timeout(12000),
   });
-  if (!response.ok) throw new CaribbeanSourceError(`Caribbean Cinemas returned HTTP ${response.status} for ${cinema.name}.`, response.status === 404 ? 404 : 502);
+  if (!response.ok) throw new CaribbeanSourceError("No se pudo consultar la cartelera de " + cinema.name + ".");
+  return parseSchedule(cinema, await response.text());
+}
 
-  const html = await response.text();
-  const headings = [...html.matchAll(/<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1\s*>/gi)];
-  if (!headings.length) throw new CaribbeanSourceError(`The public showtimes page for ${cinema.name} changed its format.`);
-
-  const imageCandidates = [...html.matchAll(/<img\b([^>]*)>/gi)].map(match => {
-    const attrs = match[1];
-    const readAttr = (name: string) => {
-      const found = attrs.match(new RegExp("\\b" + name + "\\s*=\\s*[\"']([^\"']+)[\"']", "i"));
-      return found?.[1] ? decodeHtml(found[1]) : "";
-    };
-    const label = readAttr("alt") || readAttr("title");
-    const source = readAttr("data-src") || readAttr("data-lazy-src") || readAttr("src");
-    if (!label || !source || source.startsWith("data:")) return null;
-    try {
-      const imageUrl = new URL(source, url);
-      return imageUrl.protocol === "https:" ? { label: label.toLowerCase(), imageUrl: imageUrl.toString() } : null;
-    } catch {
-      return null;
-    }
-  }).filter((item): item is { label: string; imageUrl: string } => item !== null);
-
-  const posterForTitle = (title: string) => {
-    const normalized = title.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-    const match = imageCandidates.find(item => {
-      const alt = item.label.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-      return alt === normalized || (alt.length > 5 && normalized.includes(alt)) || (normalized.length > 5 && alt.includes(normalized));
-    });
-    return match?.imageUrl ?? null;
-  };
-
-  let currentDate: string | null = null;
-  let currentMovie = "";
-  let foundDateBlock = false;
-  let sourceShowtimeLinks = 0;
-  const results = new Map<string, CaribbeanShowtime[]>();
-
-  for (let index = 0; index < headings.length; index++) {
-    const heading = headings[index];
-    const label = textOnly(heading[2]);
-    const nextStart = headings[index + 1]?.index ?? html.length;
-    const segment = html.slice((heading.index ?? 0) + heading[0].length, nextStart);
-    const parsedDate = dateToIso(label);
-
-    if (parsedDate) {
-      foundDateBlock = true;
-      currentDate = parsedDate;
-      currentMovie = "";
-      continue;
-    }
-
-    if (/^(showtimes?|coming soon|showtime quick selector|footer|now playing)$/i.test(label)) {
-      currentMovie = "";
-      continue;
-    }
-
-    // Movie titles are headings inside each cinema's schedule. The cinema heading
-    // and page title are ignored because they do not have showtime links.
-    const links = [...segment.matchAll(/<a\b[^>]*href\s*=\s*["']([^"']*\/checkout\/showing\/[^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi)];
-    sourceShowtimeLinks += links.length;
-    if (links.length) {
-      if (label && !/^(showtimes?|coming soon)$/i.test(label)) currentMovie = label;
-      if (!currentDate || currentDate !== requestedDate || !currentMovie) continue;
-      const key = currentMovie;
-      const entries = results.get(key) ?? [];
-      for (const link of links) {
-        const start = textOnly(link[2]);
-        const bookingUrl = officialBookingUrl(link[1]);
-        if (!bookingUrl || !/\b\d{1,2}:\d{2}\s*(?:am|pm)\b/i.test(start)) continue;
-        entries.push({ date: currentDate, start, bookingUrl, movieTitle: currentMovie });
-      }
-      results.set(key, entries);
-    } else if (label && !currentDate && !/^(showtimes?|coming soon|showtime quick selector)$/i.test(label)) {
-      // Leave the title unset until a date block is reached.
-      currentMovie = "";
-    }
-  }
-
-  if (!foundDateBlock || sourceShowtimeLinks === 0) {
-    throw new CaribbeanSourceError("Could not find the expected date and checkout links on " + cinema.name + " public showtimes page.");
-  }
-
-  return [...results.entries()].map(([title, showtimes]) => ({
-    id: `${cinema.id}:${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
-    title,
-    poster_path: posterForTitle(title),
-    showtimes,
-  }));
+export async function fetchCinemaShowtimes(cinema: CaribbeanCinema, requestedDate: string, forceRefresh = false) {
+  const movies = await fetchSchedule(cinema, forceRefresh);
+  return movies.map(movie => ({ ...movie, showtimes: movie.showtimes.filter(show => show.date === requestedDate) }))
+    .filter(movie => movie.showtimes.length);
 }
 
 export function findCinema(id: string) {

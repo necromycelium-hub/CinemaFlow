@@ -1,0 +1,135 @@
+import { test, expect, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
+
+const script = readFileSync("public/cinemaflow.user.js","utf8");
+const base = "https://rd.caribbeancinemas.com/sambil/checkout";
+const url = base + "/showing/test/301/";
+const destination = base + "/seats/301/";
+const route = "/mapa?bookingUrl=" + encodeURIComponent(url);
+const seats = ["F1","F2","F3"].map((label,i) => ({
+  id: "F"+(i+3), label, kind: "regular-seat", status: i === 2 ? "reserved":"available",
+}));
+const snapshot = {
+  rows: [{ label:"F", distanceRow:1, seats }], availableSeats:2,totalSeats:3,
+  status:"live",chartId:"7",chartName:"Sala 5",movie:"Ejemplo",cinema:"Sambil",
+  date:"2099-03-14",startsAt:4077237000000,time:"1:30 pm",updatedAt:"2026-12-24T16:00:00Z",
+  showingId:"301",seatMapUrl:destination,bookingUrl:url,
+};
+const selection = seats.slice(0,2).map(({id,label})=>({id,label}));
+
+async function fixtures(page:Page) {
+  await page.route("**/api/movies?*",r => r.fulfill({json:{
+    cinemas:[{id:"sambil",name:"Sambil",city:"Santo Domingo"}],missing:[],
+    movies:[{id:"ejemplo",title:"Ejemplo",showtimes:[{
+      date:snapshot.date,start:snapshot.time,startsAt:snapshot.startsAt,cinemaId:"sambil",bookingUrl:url,
+    }]}],
+  }}));
+  await page.route("**/api/seats?*",r => {
+    const second = r.request().url().includes("302");
+    return r.fulfill({json:second ? { ...snapshot,showingId:"302",bookingUrl:url.replace("301","302") } : snapshot});
+  });
+  await page.route("https://rd.caribbeancinemas.com/**",r=>r.fulfill({contentType:"text/html",body:"Official checkout fixture"}));
+}
+
+test("mobile flow, occupied seats, reload, seat conflicts and isolation", async ({page})=>{
+  await fixtures(page);
+  await page.route("**/api/seats/handoff",async r=>{
+    expect(r.request().postDataJSON()).toEqual({bookingUrl:url,chartId:"7",seats:selection});
+    const fresh = {...snapshot,rows:[{label:"F",distanceRow:1,seats:seats.map((s,i)=>i===1?{...s,status:"reserved"}:s)}]};
+    await r.fulfill({status:409,json:{error:"La sala cambió",snapshot:fresh,seats:selection.slice(0,1)}});
+  });
+  await page.goto("/");
+  await page.getByRole("button",{name:"Guardar en Mi lista · Ejemplo"}).first().click();
+  await page.getByRole("button",{name:"Ver horarios",exact:true}).click();
+  await page.getByRole("button",{name:/1:30 PM/}).click();
+  await page.getByRole("link",{name:/Elegir asientos/}).click();
+  const row = page.locator(".tiles");
+  await expect(row.getByRole("button",{name:/Asiento F3/})).toBeDisabled();
+  await row.getByText("F1").tap();
+  await row.getByText("F2").tap();
+  await page.reload();
+  await expect(page.locator(".picks button")).toHaveCount(2);
+  await page.locator("#cf-checkout").tap();
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("La sala cambió");
+  await expect(page.locator(".picks button")).toHaveCount(1);
+  await expect(row.getByText("F2")).toBeDisabled();
+  await page.goto(route.replace("301","302"));
+  await expect(page.locator("#cf-checkout")).toBeDisabled();
+  await expect(page.locator(".picks button")).toHaveCount(0);
+  for (const width of [320,390,430,768,1024,1440]) {
+    await page.setViewportSize({width,height:780});
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+});
+
+test("handoff opens the exact same-tab URL once, without forwarding seat labels in the URL",async({page})=>{
+  await fixtures(page);
+  let count = 0;
+  await page.route("**/api/seats/handoff",async route=>{
+    count++;
+    await route.fulfill({json:{status:"validated",showingId:"301",selectedSeats:["F1"],checkoutUrl:destination,expiresAt:Date.now()+100000}});
+  });
+  await page.goto(route);
+  await page.locator(".tiles").getByText("F1").click();
+  await page.locator("#cf-checkout").click();
+  await expect(page).toHaveURL(destination);
+  expect(page.context().pages().length).toBe(1);
+  expect(count).toBe(1);
+});
+
+const chart = `<section data-test-id="seat-chart" class="selecting-mode">
+  <button class="seat" data-test-id="seat-chart-seat-available"><div class="seat-content"><span class="seat-text">F1</span></div></button>
+  <button class="seat" data-test-id="seat-chart-seat-available"><div class="seat-content"><span class="seat-text">F2</span></div></button>
+  </section><script>
+  document.querySelectorAll(".seat").forEach(b => b.onmouseup = () => {
+    b.querySelector(".seat-content").classList.toggle("selected");
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role","dialog");
+    dialog.innerHTML = "<button>Elegir tarifa</button>";
+    dialog.onclick = () => dialog.remove();
+    document.body.appendChild(dialog);
+  });
+  </script>`;
+
+test("companion waits for the guest's own ticket choice between seats",async({page})=>{
+  await fixtures(page);
+  let tabData: unknown = {};
+  await page.exposeFunction("storeTab",(data:unknown)=>{tabData=data;});
+  await page.exposeFunction("getTab",()=>tabData);
+  await page.route(destination,r=>r.fulfill({contentType:"text/html",body:chart}));
+  await page.route("**/api/seats/handoff",r=>r.fulfill({json:{
+    status:"validated",showingId:"301",selectedSeats:["F1","F2"],checkoutUrl:destination,expiresAt:Date.now()+100000,
+  }}));
+  const mock = `window.GM_saveTab=(data,cb)=>storeTab(data).then(cb);window.GM_getTab=cb=>getTab().then(cb);`;
+  await page.goto(route);
+  // Production metadata only permits HTTPS. Localhost here is a test-only source origin.
+  await page.addScriptTag({content: mock + script.replace('location.protocol !== "https:"','location.hostname !== "127.0.0.1"')});
+  await page.locator(".tiles").getByText("F1").click();
+  await page.locator(".tiles").getByText("F2").click();
+  await page.getByRole("button",{name:"Llevar asientos a Caribbean"}).click();
+  await expect(page).toHaveURL(destination);
+  await page.addScriptTag({content: mock + script});
+  await expect(page.locator(".selected")).toHaveText("F1");
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.getByText("Elegir tarifa").click();
+  await expect(page.locator(".selected")).toHaveCount(2);
+  await page.getByText("Elegir tarifa").click();
+  await expect(page.getByRole("status")).toContainText("Asientos marcados");
+  expect(tabData).toEqual({});
+});
+
+test("companion rejects unavailable seats, wrong showings and expired transfers",async({page})=>{
+  for (const state of ["stale","wrong","reserved","occupied-cart"]) {
+    const html = state === "reserved" ? chart.replaceAll("seat-chart-seat-available","seat-chart-seat-reserved") :
+      state === "occupied-cart" ? chart.replace("seat-content","seat-content selected") : chart;
+    await page.route(destination,r=>r.fulfill({contentType:"text/html",body:html}));
+    await page.goto(destination);
+    const pending = {path:new URL(destination).pathname, labels:["F2"], until:Date.now()+50000};
+    if (state==="stale") pending.until=0;
+    if (state==="wrong") pending.path=pending.path.replace("301","302");
+    await page.addScriptTag({content:`window.GM_getTab=cb=>cb({pending:${JSON.stringify(pending)}});window.GM_saveTab=(_,cb)=>cb();`+script});
+    if (state==="reserved" || state==="occupied-cart") await expect(page.getByRole("status")).toContainText("manualmente");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.locator(".selected")).toHaveCount(state==="occupied-cart"?1:0);
+  }
+});

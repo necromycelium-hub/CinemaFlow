@@ -1,42 +1,38 @@
-# CinemaFlow DR
+# CinemaFlow RD
 
-CinemaFlow is an independent, mobile-first cinema discovery experience for the Dominican Republic. It helps people find movies, cinemas, dates, and showtimes, then hands the purchase to Caribbean Cinemas' official platform.
+Cartelera móvil de República Dominicana hecha con Next.js, React y TypeScript. Las películas, horarios y mapas provienen de Caribbean Cinemas. Puedes elegir cine y fecha, guardar películas en el dispositivo y comparar funciones. El selector móvil muestra primero la distribución de la sala y amplía cada fila con botones numerados.
 
-## Current implementation
+## Compra
 
-- Next.js App Router, React, and TypeScript; responsive mobile-first interface.
-- Direct server-side reads from public Caribbean Cinemas Dominican Republic cinema/showtime pages.
-- Read-only API routes: `/api/health`, `/api/cinemas`, `/api/movies`, `/api/screenings`, and `/api/seats` (fail-closed until the RD seat feed is verified).\n- Seat-provider discovery route: `/api/seats/inspect`, which inspects the official listing/showing flow and its page scripts without returning guessed seat states.\n- Personal movie watchlist saved locally in the browser; no account or CinemaFlow database is required.
-- No AMODB account, API key, or third-party cinema-data API required.
-- Public-page responses cached for up to 15 minutes; cinema directory cached for up to 24 hours.
-- Showtime links are extracted from Caribbean's own public schedule and validated against official checkout domains.
-- Missing or unavailable data is shown as unavailable, never replaced with invented schedules.
+Elige película, cine y hora. Para comprar directamente puedes abrir la función en Caribbean. Si prefieres planificar en CinemaFlow, abre la sala, toca una fila y elige hasta diez asientos. El servidor vuelve a verificar la función y las butacas antes de salir. Si algo cambia, se conserva la parte válida de la selección para que la revises.
 
-## Run locally
+### Preselección opcional
 
-```bash
+1. Instala [Tampermonkey para Firefox de Android](https://addons.mozilla.org/es/firefox/addon/tampermonkey/) o [la extensión de escritorio](https://www.tampermonkey.net/).
+2. Abre el [script de asientos](https://raw.githubusercontent.com/necromycelium-hub/CinemaFlow/mobile-checkout/public/cinemaflow.user.js) en el mismo navegador. Revisa el código y los dominios, instala y recarga el mapa de CinemaFlow.
+3. Comprueba que diga **Preselección activa** y pulsa **Llevar asientos a Caribbean**. Usa la misma pestaña. En Caribbean, inicia sesión o entra como invitado y elige la tarifa de cada butaca. Si cancelas o cambia la sala, revisa la selección manualmente.
+
+El complemento funciona en los dominios indicados en [su cabecera](public/cinemaflow.user.js). Cada traslado se usa una vez y vence a los dos minutos o al comenzar la función. Sin el complemento, la web permite copiar la selección y abrir exactamente esa sala para marcar los asientos a mano.
+
+El mapa refleja una consulta puntual. Caribbean controla el carrito, las tarifas, cualquier retención, el pago y la emisión de las boletas. La preselección depende de la interfaz del cine y puede dejar de funcionar si cambia esa interfaz.
+
+## Desarrollo
+
+Usa Node.js 22 o posterior.
+
+```sh
 npm install
 npm run dev
 ```
 
-Open http://localhost:3000. No cinema provider key is required.
+La aplicación abre en [localhost](http://localhost:3000). Para verificar los cambios ejecuta los siguientes comandos.
 
-## Data and booking boundaries
+```sh
+npm run lint
+npm test
+npm run build
+npx playwright install chromium
+npm run test:e2e
+```
 
-CinemaFlow reads public information from `https://rd.caribbeancinemas.com`. The cinema list is a maintained registry of public Dominican Republic cinema pages. Public showtimes are read from each cinema's own showtimes page; the actual showtime links take customers to Caribbean Cinemas' official checkout flow.
-
-CinemaFlow is an independent discovery layer, not the ticket seller. Final availability, pricing, payment, and confirmation remain controlled by Caribbean Cinemas. CinemaFlow does not hold seats, issue tickets, process payments, or claim a booking is confirmed.
-
-## Stack
-
-- Next.js 15 / React 19
-- TypeScript
-- Custom responsive CSS and Lucide icons
-- Vercel deployment
-
-## Roadmap
-
-1. Verify each supported cinema page and checkout handoff against live public pages.
-2. Add parser contract tests for date/movie/showtime extraction and upstream markup changes.
-3. Add monitoring for page failures and incomplete cinema coverage.
-4. Add user accounts/favorites only when a dedicated CinemaFlow database and privacy model are ready.
+La prueba de navegador usa una compilación de producción local, funciones y salas simuladas y una implementación de prueba del almacenamiento por pestaña. Se puede indicar la ruta de un navegador instalado mediante `CHROMIUM_PATH`. Las pruebas de compra no envían pedidos al cine. Ver [contratos de la API](docs/API.md).

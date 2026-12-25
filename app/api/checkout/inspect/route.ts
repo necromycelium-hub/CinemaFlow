@@ -59,7 +59,7 @@ async function inspectPage(url: URL, referer: string | undefined, cookies: Map<s
     action: match[1].match(/\baction=["']([^"']*)["']/i)?.[1] ?? "",
     method: match[1].match(/\bmethod=["']([^"']*)["']/i)?.[1] ?? "get",
   }));
-  const inlineSignals = scripts.filter(script => !script.src && script.inline.trim()).flatMap((script, index) => {
+  const inlineSignals = scripts.filter(script => !script.src && script.inline.trim()).flatMap(script => {
     const source = script.inline.replace(/\s+/g, " ");
     const pattern = /(?:fetch\s*\(|XMLHttpRequest|axios|graphql|operationName|ticketId|orderId|seatName|seatSelection|addGuestTicket|showingTicketOrderItems|setSeatSelection|order\.save|payment|checkout|reservation)/gi;
     return [...source.matchAll(pattern)].slice(0, 30).map(match => source.slice(Math.max(0, (match.index ?? 0) - 150), Math.min(source.length, (match.index ?? 0) + 360)));
