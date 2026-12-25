@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        CinemaFlow · Asientos
 // @namespace   https://github.com/necromycelium-hub/CinemaFlow
-// @version     1.0.0
+// @version     1.0.1
 // @description Lleva tus asientos al mapa de Caribbean Cinemas RD. Tú eliges las boletas y pagas en Caribbean.
 // @match       https://cinemaflow-theta.vercel.app/mapa*
 // @match       https://cinemaflow-one.vercel.app/mapa*
@@ -100,8 +100,11 @@
     const visible = node => !!node && !!node.getClientRects().length;
     const blocked = () => document.hidden || Array.from(document.querySelectorAll('.q-dialog, [role="dialog"]')).some(visible);
     const find = label => {
+      // Sambil's map mirrors a regular chair's label on an unavailable wheelchair
+      // space after selection. Ignore only that marker, never two numbered chairs.
       const matches = Array.from(map()?.querySelectorAll(".seat .seat-text") || [])
-        .filter(n => n.textContent.trim() === label);
+        .filter(n => n.textContent.trim() === label &&
+          !n.closest('[data-test-id="seat-chart-seat-reserved"] .seat-content.wheelchair.unavailable'));
       return matches.length === 1 ? matches[0].closest(".seat") : null;
     };
     const selected = seat => !!seat?.querySelector(".seat-content.selected");

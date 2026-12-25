@@ -118,9 +118,30 @@ test("companion waits for the guest's own ticket choice between seats",async({pa
   expect(tabData).toEqual({});
 });
 
+test("companion proceeds when the cinema mirrors a selected label on an unavailable space",async({page})=>{
+  const html = chart.replace("</section>", `<div class="seat" data-test-id="seat-chart-seat-reserved">
+      <div class="seat-content unavailable wheelchair"></div></div></section>`)
+    .replace("const dialog =", `if (b.textContent === "F1") {
+      const marker = document.querySelector(".wheelchair");
+      marker.classList.add("selected");
+      marker.innerHTML = '<span class="seat-text">F1</span>';
+    }
+    const dialog =`);
+  await page.route(destination,r=>r.fulfill({contentType:"text/html",body:html}));
+  await page.goto(destination);
+  const pending = {path:new URL(destination).pathname, labels:["F1","F2"], until:Date.now()+50000};
+  await page.addScriptTag({content:`window.GM_getTab=cb=>cb({pending:${JSON.stringify(pending)}});window.GM_saveTab=(_,cb)=>cb();`+script});
+  await expect(page.locator(".wheelchair.selected")).toHaveText("F1");
+  await page.getByText("Elegir tarifa").click();
+  await expect(page.locator("button .seat-content.selected")).toHaveText(["F1","F2"]);
+  await page.getByText("Elegir tarifa").click();
+  await expect(page.getByRole("status")).toContainText("Asientos marcados");
+});
+
 test("companion rejects unavailable seats, wrong showings and expired transfers",async({page})=>{
-  for (const state of ["stale","wrong","reserved","occupied-cart"]) {
+  for (const state of ["stale","wrong","reserved","occupied-cart","duplicate"]) {
     const html = state === "reserved" ? chart.replaceAll("seat-chart-seat-available","seat-chart-seat-reserved") :
+      state === "duplicate" ? chart.replace("F1","F2") :
       state === "occupied-cart" ? chart.replace("seat-content","seat-content selected") : chart;
     await page.route(destination,r=>r.fulfill({contentType:"text/html",body:html}));
     await page.goto(destination);
@@ -128,7 +149,7 @@ test("companion rejects unavailable seats, wrong showings and expired transfers"
     if (state==="stale") pending.until=0;
     if (state==="wrong") pending.path=pending.path.replace("301","302");
     await page.addScriptTag({content:`window.GM_getTab=cb=>cb({pending:${JSON.stringify(pending)}});window.GM_saveTab=(_,cb)=>cb();`+script});
-    if (state==="reserved" || state==="occupied-cart") await expect(page.getByRole("status")).toContainText("manualmente");
+    if (["reserved","occupied-cart","duplicate"].includes(state)) await expect(page.getByRole("status")).toContainText("manualmente");
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.locator(".selected")).toHaveCount(state==="occupied-cart"?1:0);
   }
