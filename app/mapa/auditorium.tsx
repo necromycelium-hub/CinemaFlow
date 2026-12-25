@@ -13,19 +13,22 @@ export function Auditorium({ data, selected, toggle, busy }: {
   const [size, setSize] = useState(0);
   const scroll = useRef<HTMLDivElement>(null);
   const detail = useRef<HTMLDivElement>(null);
-  function chooseRow(index: number) {
-    setPosition(index);
+  function revealRow() {
+    // Measure after the tap updates the chips and the instructions in the dock.
     requestAnimationFrame(() => {
       const panel = detail.current;
       const dock = document.querySelector<HTMLElement>(".order-controls");
-      if (!panel || !dock) return;
+      if (!panel?.getClientRects().length || !dock) return;
       const rect = panel.getBoundingClientRect();
       const fixed = getComputedStyle(dock).position === "fixed";
-      // Leave space for the selection chips that appear after the first tap.
-      const bottom = fixed ? dock.getBoundingClientRect().top - (selected.length ? 12 : 62) : window.innerHeight - 12;
+      const bottom = (fixed ? dock.getBoundingClientRect().top : window.innerHeight) - 12;
       const distance = Math.min(rect.bottom - bottom, rect.top - 8);
       if (distance > 0) window.scrollBy(0, Math.ceil(distance));
     });
+  }
+  function chooseRow(index: number) {
+    setPosition(index);
+    revealRow();
   }
   const focused = physical[Math.min(position, physical.length - 1)];
   const columns = Math.max(...rows.map(r => r.seats.length));
@@ -44,7 +47,7 @@ export function Auditorium({ data, selected, toggle, busy }: {
     return <button key={i} className={`seat ${seatClass(seat)}`}
       aria-label={`Asiento ${seat.label}, ${picked.has(seat.id) ? "seleccionado" : states[seat.status]}`}
       aria-pressed={picked.has(seat.id)} disabled={busy || seat.status !== "available"}
-      onClick={() => toggle(seat)}>{seat.label || "–"}</button>;
+      onClick={() => { toggle(seat); revealRow(); }}>{seat.label || "–"}</button>;
   }
   return <section className="auditorium" style={style} aria-label="Mapa de asientos">
     <div className="chart-heading">

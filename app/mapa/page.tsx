@@ -198,7 +198,7 @@ export default function SeatMapPage() {
             {!auto && <button className="copy" onClick={copy} aria-label="Copiar asientos">{copied ? <Check size={17}/> : <Copy size={17}/>}</button>}
           </div>}
           <small className="instruction">{auto ? "En Caribbean, elige la tarifa de cada asiento." : selected.length
-            ? "Verás estos números como guía. Márcalos en el mapa de Caribbean."
+            ? "Usa estos números para marcar en Caribbean."
             : "Puedes comparar filas aquí o elegir una sola vez al comprar."}</small>
           {(error || notice || !map.availableSeats) && <div role="alert" className="notice">{error || notice || "No quedan asientos libres."}</div>}
           {manual && <a className="text-link" href={purchaseUrl}>Continuar sin preselección <ArrowUpRight size={16}/></a>}

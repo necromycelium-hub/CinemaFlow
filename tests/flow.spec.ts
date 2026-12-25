@@ -126,7 +126,7 @@ test("invalid links, expired shows and sold-out rooms never launch the checkout"
   page.on("request",r=>{if (r.url().startsWith("https:")) requests.push(r.url());});
   for (const bad of ["https://example.org/sambil/checkout/seats/301/",destination+"?next=other",destination.replace("sambil","foreign")]){
     await page.goto("/compra?bookingUrl="+encodeURIComponent(bad));
-    await expect(page.getByRole("alert")).toContainText("no es válido");
+    await expect(page.getByRole("heading",{name:"El enlace de esta función no es válido."})).toBeVisible();
     await expect(page.locator("iframe")).toHaveCount(0);
   }
   for (const code of [410,200]) {
