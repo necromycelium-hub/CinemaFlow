@@ -10,6 +10,8 @@ function Venue({ cinema, shows, initial }: { cinema: Cinema; shows: CaribbeanSho
   const [open, setOpen] = useState(initial);
   const [availability, setAvailability] = useState<Record<string, Availability | null>>({});
   const [picked, setPicked] = useState("");
+  const [android, setAndroid] = useState(false);
+  useEffect(() => { setAndroid(navigator.userAgent.includes(" CinemaFlowAndroid/1")); },[]);
   const actions = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (picked && open) actions.current?.scrollIntoView({ block:"nearest" });
@@ -54,6 +56,13 @@ function Venue({ cinema, shows, initial }: { cinema: Cinema; shows: CaribbeanSho
         })}
       </div>
       {active && target && availability[picked]?.availableSeats !== 0 && <div ref={actions} className="time-actions">
+        {android ? <>
+          <a className="primary" href={`/mapa?bookingUrl=${encodeURIComponent(picked)}`}>
+            <Armchair size={19}/> Elegir en CinemaFlow
+          </a>
+          <p>La app marca tus butacas en Caribbean. Tú eliges la tarifa y pagas.</p>
+          <a className="text-link" href={target.seatMapUrl}>Comprar directamente en Caribbean</a>
+        </> : <>
         <a className="primary" href={`/compra?bookingUrl=${encodeURIComponent(target.seatMapUrl)}`}>
           <Ticket size={19}/> Elegir asientos y comprar
         </a>
@@ -61,6 +70,7 @@ function Venue({ cinema, shows, initial }: { cinema: Cinema; shows: CaribbeanSho
         <a className="text-link" href={`/mapa?bookingUrl=${encodeURIComponent(picked)}`}>
           <Armchair size={18}/> Ver mapa de CinemaFlow {availability[picked]?.chartName && " · " + availability[picked]?.chartName}
         </a>
+        </>}
       </div>}
     </>}
   </div>;

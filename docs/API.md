@@ -34,6 +34,12 @@ El navegador carga el sitio de Caribbean en un marco de otro origen. CinemaFlow 
 
 La ruta opcional desde la vista previa usa `desde=mapa`. La guía de asientos validados se lee una sola vez desde el almacenamiento temporal de la pestaña, para la misma sala y función, con un máximo de dos minutos para abrirla. La guía se muestra fuera del marco y no selecciona butacas en el cine.
 
+## Traspaso a Android
+
+El enlace para Chrome usa un intent dirigido al paquete de CinemaFlow. El borrador contiene la ruta de la función, el identificador de sala y pares de identificador y etiqueta. La app comprueba los datos y vuelve a consultar el mapa antes de habilitar la continuación. Un enlace externo solo puede abrir una revisión. Si la app no se abre, el enlace alternativo devuelve al mapa web sin enviar las etiquetas.
+
+Al continuar desde el mapa se verifica la selección con la misma API de solo lectura. Android entrega un puerto de mensajes únicamente al origen de CinemaFlow. Tras la validación de los datos, consume la solicitud una sola vez en la pantalla oficial de la función. La automatización se limita a la opción de invitado, las butacas elegidas y la opción de repetir una tarifa expresamente seleccionada. La app no lee datos de pago. El servidor de CinemaFlow no puede afirmar que el cine haya aceptado el carrito.
+
 ## Preselección con el complemento opcional
 
 Con el complemento, un clic explícito en CinemaFlow habilita el envío durante la validación. El complemento guarda temporalmente en la pestaña la ruta exacta de la sala, los números de asiento y el vencimiento. Los consume una sola vez en el sitio oficial. Detecta si el mapa amplió la vista en el primer toque, verifica el marcador visual y espera a que el cliente resuelva cada diálogo.

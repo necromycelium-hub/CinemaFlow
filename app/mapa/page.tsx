@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, ArrowUpRight, Check, Copy, ExternalLink, Puzzle, RefreshCw, X } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Check, Copy, ExternalLink, Puzzle, RefreshCw, Smartphone, X } from "lucide-react";
 import { parseShowing } from "@/lib/caribbean";
 import { MAX_SEATS, parseSelection, reconcile, type PickedSeat, type Seat, type Snapshot } from "@/lib/seats";
 import { Artwork, Brand, formatDay, Sheet, timeLabel } from "../ui";
 import { saveGuide } from "../compra/guide";
+import { androidLink, inAndroidApp, takeImportedSelection } from "./android";
 import { Auditorium } from "./auditorium";
 import "./mapa.css";
 
@@ -42,6 +43,8 @@ export default function SeatMapPage() {
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState<"loading"|"checkout"|"">("loading");
   const [auto, setAuto] = useState(false);
+  const [android, setAndroid] = useState(false);
+  const [androidWeb, setAndroidWeb] = useState(false);
   const [help, setHelp] = useState(false);
   const [copied, setCopied] = useState(false);
   const [official, setOfficial] = useState("");
@@ -68,11 +71,17 @@ export default function SeatMapPage() {
         throw new Error(data.error || "Mapa no disponible.");
       }
       const stored = current.current;
-      const previous = stored && stored.showingId === data.showingId && stored.chartId === data.chartId ? stored.seats : restore(data);
+      const imported = takeImportedSelection(data);
+      const previous = imported ?? (stored && stored.showingId === data.showingId && stored.chartId === data.chartId ? stored.seats : restore(data));
       const retained = reconcile(data.rows, previous);
       setMap(data);
       setSelected(retained);
-      if (previous.length !== retained.length) setNotice("Quitamos los asientos que dejaron de estar libres.");
+      if (imported && !imported.length) setNotice("La selección venció o cambió la sala. Vuelve a elegir.");
+      else if (previous.length !== retained.length) setNotice("Quitamos los asientos que dejaron de estar libres.");
+      else if (new URLSearchParams(location.search).get("app")==="missing") {
+        setNotice("No se abrió la app. Puedes seguir con la guía web.");
+        history.replaceState(history.state,"","/mapa?bookingUrl=" + encodeURIComponent(url));
+      }
     } catch (e) {
       if (!signal?.aborted) setError(e instanceof Error && !(e instanceof TypeError) ? e.message : "No se pudo actualizar la sala.");
     } finally { if (!signal?.aborted) setBusy(""); }
@@ -80,7 +89,11 @@ export default function SeatMapPage() {
 
   useEffect(() => {
     const controller = new AbortController();
-    const detect = () => setAuto(document.documentElement.dataset.cfReady === "1");
+    setAndroidWeb(/Android/i.test(navigator.userAgent) && !inAndroidApp());
+    const detect = () => {
+      setAuto(document.documentElement.dataset.cfReady === "1");
+      setAndroid(document.documentElement.dataset.cfAndroid === "1");
+    };
     const resume = (event: PageTransitionEvent) => {
       if (event.persisted) { lock.current = false; void load(controller.signal); }
     };
@@ -144,7 +157,7 @@ export default function SeatMapPage() {
         setError(result.error || "No pudimos validar tus asientos. Actualiza la sala."); return;
       }
       if (auto && !(await carry(new URL(official).pathname, result.selectedSeats, result.expiresAt))) {
-        setError("El complemento no respondió. Puedes continuar manualmente o volver a intentar.");
+        setError("No se pudo pasar la selección. Puedes continuar manualmente o volver a intentar.");
         setManual(true); return;
       }
       if (!auto) saveGuide(official, result.selectedSeats, result.expiresAt);
@@ -189,6 +202,8 @@ export default function SeatMapPage() {
         <div className="order-controls">
           <div className="selection-info">
             {auto ? <strong className="auto"><Check size={16}/> Preselección activa</strong> :
+              androidWeb && selected.length && !busy ?
+              <a className="activate" href={androidLink(map,selected,location.origin)}><Smartphone size={16}/>Abrir en app Android</a> :
               <button className="activate" onClick={() => setHelp(true)}><Puzzle size={16}/>Preselección opcional</button>}
             <span aria-live="polite">{selected.length} / {MAX_SEATS}</span>
           </div>
@@ -197,7 +212,7 @@ export default function SeatMapPage() {
           )}</div>
             {!auto && <button className="copy" onClick={copy} aria-label="Copiar asientos">{copied ? <Check size={17}/> : <Copy size={17}/>}</button>}
           </div>}
-          <small className="instruction">{auto ? "En Caribbean, elige la tarifa de cada asiento." : selected.length
+          <small className="instruction">{android ? "La app marca tus butacas. Elige la tarifa en Caribbean." : auto ? "En Caribbean, elige la tarifa de cada asiento." : selected.length
             ? "Usa estos números para marcar en Caribbean."
             : "Puedes comparar filas aquí o elegir una sola vez al comprar."}</small>
           {(error || notice || !map.availableSeats) && <div role="alert" className="notice">{error || notice || "No quedan asientos libres."}</div>}
@@ -206,7 +221,7 @@ export default function SeatMapPage() {
             <a href={purchaseUrl} className="primary">Elegir asientos y comprar <ArrowUpRight size={19}/></a> :
             <button id="cf-checkout" className="primary" disabled={!selected.length || !!busy} onClick={checkout}>
             {busy === "checkout" ? <><RefreshCw className="spin" size={18}/> Verificando asientos…</> :
-              <>{auto ? "Llevar asientos a Caribbean" : "Comprar con guía de asientos"} <ArrowUpRight size={19}/></>}
+              <>{android ? "Continuar como invitado" : auto ? "Llevar asientos a Caribbean" : "Comprar con guía de asientos"} <ArrowUpRight size={19}/></>}
             </button>}
         </div>
         <small className="updated">Última consulta · {new Date(map.updatedAt).toLocaleTimeString("es-DO",{hour:"2-digit",minute:"2-digit",timeZone:"America/Santo_Domingo"})}</small>

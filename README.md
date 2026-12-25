@@ -8,7 +8,11 @@ Elige una película, un cine y una hora. Pulsa **Elegir asientos y comprar** par
 
 **Ver mapa de CinemaFlow** permite comparar filas. Si marcas butacas en esa vista y eliges **Comprar con guía de asientos**, el servidor verifica la función y las butacas. Las que sigan disponibles se muestran como referencia sobre el mapa oficial, donde debes marcarlas. Los números no se envían en el enlace.
 
-### Preselección opcional
+### App Android de prueba
+
+Desde la [app Android](android/README.md) puedes elegir directamente en el mapa de CinemaFlow. Desde Chrome para Android puedes usar **Abrir en app Android** si ya tienes la aplicación. En la app, revisa la selección y pulsa **Continuar como invitado**. La app abre la función de Caribbean, marca las butacas disponibles y espera tu elección de tarifa. Puedes optar por repetirla si el precio y el tipo de boleto coinciden. Confirma el carrito y el pago en el cine.
+
+### Preselección opcional en el navegador
 
 1. Instala [Tampermonkey para Firefox de Android](https://addons.mozilla.org/es/firefox/addon/tampermonkey/) o [la extensión de escritorio](https://www.tampermonkey.net/).
 2. Abre el [script de asientos](https://raw.githubusercontent.com/necromycelium-hub/CinemaFlow/mobile-checkout/public/cinemaflow.user.js) en el mismo navegador. Revisa el código y los dominios, instala y recarga el mapa de CinemaFlow.
