@@ -112,7 +112,7 @@
   .map-page {padding-bottom:calc(225px + env(safe-area-inset-bottom))}
   .map-page:has(.notice) {padding-bottom:calc(310px + env(safe-area-inset-bottom))}
   .tiles button {scroll-margin-block:70px 205px}
-  .row-detail {scroll-margin:14px 195px}
+  .row-detail {scroll-margin-block:14px calc(185px + env(safe-area-inset-bottom))}
   .picks button {min-width:max-content}
   .order-controls .primary {min-height:48px;font-size:15px}
   .order-controls .notice {padding:7px 10px;margin:0 0 6px;font-size:13px}
@@ -129,4 +129,5 @@
 @media(max-height:510px) and (max-width:900px) {
   .order-controls {position:static;box-shadow:none;border:0;background:transparent;padding:0}
   .map-page {padding-bottom:24px}
+  .row-detail {scroll-margin-block:8px}
 }

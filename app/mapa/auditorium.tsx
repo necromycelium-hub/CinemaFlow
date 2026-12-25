@@ -13,6 +13,10 @@ export function Auditorium({ data, selected, toggle, busy }: {
   const [size, setSize] = useState(0);
   const scroll = useRef<HTMLDivElement>(null);
   const detail = useRef<HTMLDivElement>(null);
+  function chooseRow(index: number) {
+    setPosition(index);
+    requestAnimationFrame(() => detail.current?.scrollIntoView({ block: "nearest" }));
+  }
   const focused = physical[Math.min(position, physical.length - 1)];
   const columns = Math.max(...rows.map(r => r.seats.length));
   const style = { "--cols": columns, "--size": size + "px" } as CSSProperties;
@@ -53,10 +57,7 @@ export function Auditorium({ data, selected, toggle, busy }: {
     <div className="overview" aria-label="Elige una fila">
       {rows.map((row,index) => row.distanceRow === null ? <div key={index} className="gap"/> :
         <button key={index} className="seat-row" aria-pressed={focused === row} aria-label={`Fila ${rowName(row)}`}
-          onClick={() => {
-            setPosition(row.distanceRow! - 1);
-            requestAnimationFrame(() => detail.current?.scrollIntoView({ block:"nearest" }));
-          }}>
+          onClick={() => chooseRow(row.distanceRow! - 1)}>
           <span>{rowName(row)}</span>
           <span className="chairs">{row.seats.map((seat,i) => <i className={seatClass(seat)} key={i}/>)}</span>
           <span>{rowName(row)}</span>
@@ -69,9 +70,9 @@ export function Auditorium({ data, selected, toggle, busy }: {
     </div>
     <div className="row-detail" ref={detail}>
       <div className="row-title">
-        <button className="icon" disabled={focused.distanceRow === 1} aria-label="Fila anterior" onClick={() => setPosition(focused.distanceRow! - 2)}><ChevronLeft size={20}/></button>
+        <button className="icon" disabled={focused.distanceRow === 1} aria-label="Fila anterior" onClick={() => chooseRow(focused.distanceRow! - 2)}><ChevronLeft size={20}/></button>
         <div aria-live="polite"><strong>Fila {rowName(focused)}</strong> <span> · {focused.distanceRow} de {physical.length}</span></div>
-        <button className="icon" disabled={focused.distanceRow === physical.length} aria-label="Fila siguiente" onClick={() => setPosition(focused.distanceRow!)}><ChevronRight size={20}/></button>
+        <button className="icon" disabled={focused.distanceRow === physical.length} aria-label="Fila siguiente" onClick={() => chooseRow(focused.distanceRow!)}><ChevronRight size={20}/></button>
       </div>
       <div className="tiles">{focused.seats.filter(s => s.status !== "aisle").map(button)}</div>
     </div>

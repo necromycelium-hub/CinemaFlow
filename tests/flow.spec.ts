@@ -133,3 +133,20 @@ test("companion rejects unavailable seats, wrong showings and expired transfers"
     await expect(page.locator(".selected")).toHaveCount(state==="occupied-cart"?1:0);
   }
 });
+
+test("a phone can see the entire chosen row above the checkout bar",async ({page})=>{
+  const rows = [..."ABCDEFGHJKL"].map((label, i) => ({
+    label, distanceRow: i + 1,
+    seats: Array.from({length:20},(_,j) => ({
+      id:label+(j+1),label:label+(j+1),kind:"regular-seat",status:"available",
+    })),
+  }));
+  await page.route("**/api/seats?*",r=>r.fulfill({json:{...snapshot,rows,totalSeats:220,availableSeats:220}}));
+  await page.goto(route);
+  await page.getByRole("button",{name:"Fila F",exact:true}).tap();
+  await page.locator(".tiles").getByText("F10",{exact:true}).tap();
+  await expect(page.getByRole("button",{name:"Quitar F10"})).toBeVisible();
+  const last = await page.locator(".tiles button").last().boundingBox();
+  const dock = await page.locator(".order-controls").boundingBox();
+  expect(last!.y + last!.height).toBeLessThanOrEqual(dock!.y);
+});
