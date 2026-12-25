@@ -15,7 +15,17 @@ export function Auditorium({ data, selected, toggle, busy }: {
   const detail = useRef<HTMLDivElement>(null);
   function chooseRow(index: number) {
     setPosition(index);
-    requestAnimationFrame(() => detail.current?.scrollIntoView({ block: "nearest" }));
+    requestAnimationFrame(() => {
+      const panel = detail.current;
+      const dock = document.querySelector<HTMLElement>(".order-controls");
+      if (!panel || !dock) return;
+      const rect = panel.getBoundingClientRect();
+      const fixed = getComputedStyle(dock).position === "fixed";
+      // Leave space for the selection chips that appear after the first tap.
+      const bottom = fixed ? dock.getBoundingClientRect().top - (selected.length ? 12 : 62) : window.innerHeight - 12;
+      const distance = Math.min(rect.bottom - bottom, rect.top - 8);
+      if (distance > 0) window.scrollBy(0, Math.ceil(distance));
+    });
   }
   const focused = physical[Math.min(position, physical.length - 1)];
   const columns = Math.max(...rows.map(r => r.seats.length));
