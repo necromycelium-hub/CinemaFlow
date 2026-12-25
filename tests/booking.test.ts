@@ -55,6 +55,20 @@ test("keeps the physical layout and reconciles both id and label", () => {
   assert.throws(() => parseChart({seatChart:[a]}));
 });
 
+test("Sambil sala 6 keeps wheelchair spaces apart from the numbered A7 chair", () => {
+  const chair = {...a, id:"A9", name:"A7"};
+  const space = {...chair, id:"A10", seatType:"wheelchair", availabilityType:"unavailable", available:false};
+  const data = parseChart({seatChart:[[chair,space,{...space,id:"A11",name:"A8"},{...a,id:"A12",name:"A9"}]]});
+  assert.equal(data.totalSeats,2);
+  assert.equal(data.availableSeats,2);
+  assert.deepEqual(data.rows[0].seats.map(s => [s.label,s.status]),
+    [["A7","available"],["","wheelchair"],["","wheelchair"],["A9","available"]]);
+  assert.deepEqual(reconcile(data.rows,[{id:"A10",label:"A7"}]),[]);
+  const pick = [{id:"A9",label:"A7"}];
+  assert.deepEqual(reconcile(data.rows,pick),pick);
+  assert.throws(() => parseChart({seatChart:[[chair,{...chair,id:"A10",seatType:"wheelchair"}]]}));
+});
+
 test("selection size and unique seats", () => {
   assert.equal(parseSelection(seats),true);
   for (const bad of [[],[seats[0],seats[0]],null,[{}],[{id:" ",label:"A1"}], Array.from({length:11},(_,n)=>({id:String(n),label:"A"+n}))]) {

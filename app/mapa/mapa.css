@@ -28,6 +28,8 @@
 .seat.picked,.legend .picked,.overview .picked {background:#ff784d;border-color:#c34e29;color:#1c0c05}
 .reserved,.unavailable {background:repeating-linear-gradient(135deg,#21232a,#21232a 4px,#292c34 4px,#292c34 6px);border-color:#30323a;color:#9496a0}
 .unavailable {background:#191b21;color:#898c96}
+.wheelchair {background:#294973;border-color:#42628a;color:#d1e6ff}
+.wheelchair svg {max-width:100%;max-height:100%}
 .seat:disabled {opacity:1}
 .seat:focus-visible {outline-offset:0;z-index:2}
 .legend {justify-content:center;gap:12px 20px;flex-wrap:wrap;padding:22px 0 0;margin-top:16px;border-top:1px solid var(--line)}

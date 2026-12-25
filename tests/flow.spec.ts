@@ -134,6 +134,21 @@ test("companion rejects unavailable seats, wrong showings and expired transfers"
   }
 });
 
+test("a wheelchair space remains visible without adding a second seat control",async ({page})=>{
+  const space = {id:"F5",label:"",kind:"wheelchair",status:"wheelchair"};
+  const rows = [{label:"F",distanceRow:1,seats:[seats[0],space,seats[1]]}];
+  await page.route("**/api/seats?*",r=>r.fulfill({json:{...snapshot,rows,totalSeats:2}}));
+  await page.goto(route);
+  const tiles = page.locator(".tiles");
+  await expect(tiles.getByRole("img",{name:/silla de ruedas/})).toBeVisible();
+  await expect(tiles.getByRole("button")).toHaveCount(2);
+  await tiles.getByText("F1").tap();
+  await expect(page.getByRole("button",{name:"Quitar F1"})).toBeVisible();
+  await page.setViewportSize({width:1366,height:800});
+  await expect(page.locator(".room .wheelchair")).toBeVisible();
+  await expect(page.locator(".room button.picked")).toHaveText("F1");
+});
+
 test("a phone can see the entire chosen row above the checkout bar",async ({page})=>{
   const rows = [..."ABCDEFGHJKL"].map((label, i) => ({
     label, distanceRow: i + 1,

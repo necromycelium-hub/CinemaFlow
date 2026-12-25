@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { ChevronLeft, ChevronRight, Minus, Plus } from "lucide-react";
+import { Accessibility, ChevronLeft, ChevronRight, Minus, Plus } from "lucide-react";
 import { type Seat, type PickedSeat, type Snapshot } from "@/lib/seats";
 
 const states = { available: "libre", reserved: "ocupado", unavailable: "no disponible", aisle: "pasillo" };
@@ -32,13 +32,15 @@ export function Auditorium({ data, selected, toggle, busy }: {
   const style = { "--cols": columns, "--size": size + "px" } as CSSProperties;
   const picked = new Set(selected.map(s => s.id));
   const rowName = (row: typeof focused) => row.label || row.distanceRow;
-  const seatClass = (s: Seat) => s.status !== "aisle" && picked.has(s.id) ? "picked" : s.status;
+  const seatClass = (s: Seat) => s.status === "available" && picked.has(s.id) ? "picked" : s.status;
   useEffect(() => {
     const node = scroll.current;
     if (node) node.scrollLeft = (node.scrollWidth - node.clientWidth) / 2;
   }, [size]);
   function button(seat: Seat, i: number) {
     if (seat.status === "aisle") return <span key={i} className="aisle"/>;
+    if (seat.status === "wheelchair") return <span key={i} className="seat wheelchair" role="img"
+      aria-label="Espacio para silla de ruedas, no disponible en línea"><Accessibility aria-hidden size={17}/></span>;
     return <button key={i} className={`seat ${seatClass(seat)}`}
       aria-label={`Asiento ${seat.label}, ${picked.has(seat.id) ? "seleccionado" : states[seat.status]}`}
       aria-pressed={picked.has(seat.id)} disabled={busy || seat.status !== "available"}
@@ -76,6 +78,8 @@ export function Auditorium({ data, selected, toggle, busy }: {
     <div className="legend">
       <span><i className="available"/>Libre</span><span><i className="picked"/>Tu selección</span>
       <span><i className="reserved"/>Ocupado</span>
+      {rows.some(row => row.seats.some(s => s.status === "wheelchair")) &&
+        <span><i className="wheelchair"><Accessibility aria-hidden size={12}/></i>Silla de ruedas</span>}
       {rows.some(row => row.seats.some(s => s.status === "unavailable")) && <span><i className="unavailable"/>Bloqueado</span>}
     </div>
     <div className="row-detail" ref={detail}>

@@ -3,7 +3,7 @@ import { fetchSchedule, parseShowing } from "./caribbean";
 export type Seat = {
   id: string;
   label: string;
-  status: "available" | "reserved" | "unavailable" | "aisle";
+  status: "available" | "reserved" | "unavailable" | "aisle" | "wheelchair";
   kind: string;
 };
 export type PickedSeat = Pick<Seat,"id"|"label">;
@@ -27,10 +27,19 @@ function normalizeSeat(value: unknown): Seat {
   const id = typeof raw.id === "string" || typeof raw.id === "number" ? String(raw.id).trim() : "";
   const label = String(raw.name || "").trim();
   if (kind === "aisle" || state === "aisle" || !value) return { id, label: "", status: "aisle", kind };
+  // Some rooms reuse the adjacent chair's number for an unsold wheelchair space.
+  // Preserve the column without treating that placeholder as a second ticket.
+  if (kind === "wheelchair" && state === "unavailable" && raw.available === false && !raw.reserved && !raw.held) {
+    return { id, label: "", status: "wheelchair", kind };
+  }
   const occupied = raw.reserved || raw.held || state === "reserved";
   const selectable = id && label && kind !== "unknown" && raw.available === true && state === "available";
   const status = occupied ? "reserved" : selectable ? "available" : "unavailable";
   return { id, label, status, kind };
+}
+
+function isChair(seat: Seat) {
+  return seat.status !== "aisle" && seat.status !== "wheelchair";
 }
 
 export function parseChart(chart: Chart) {
@@ -43,7 +52,7 @@ export function parseChart(chart: Chart) {
   let physicalRow = 0;
   const rows = source.map((row: unknown[]) => {
     const seats = row.map(normalizeSeat);
-    const physical = seats.filter(seat => seat.status !== "aisle");
+    const physical = seats.filter(isChair);
     for (const seat of physical) {
       const label = seat.label.toUpperCase();
       if ((label && labels.has(label)) || (seat.id && ids.has(seat.id))) {
@@ -57,7 +66,7 @@ export function parseChart(chart: Chart) {
       distanceRow: physical.length ? ++physicalRow : null, seats,
     };
   });
-  const physical = rows.flatMap(row => row.seats).filter(seat => seat.status !== "aisle");
+  const physical = rows.flatMap(row => row.seats).filter(isChair);
   if (!physical.length || !labels.size) throw new SeatError("La sala no tiene un mapa numerado.", 404);
   return {
     rows, chartId: String(chart.id ?? ""), chartName: String(chart.name ?? ""),
