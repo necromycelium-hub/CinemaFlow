@@ -127,7 +127,10 @@ h2 {font-size:clamp(25px,3vw,32px);line-height:1.16;letter-spacing:-.045em}
 .times button {border:1px solid #373a44;background:#20232c;border-radius:12px;font-size:15px;font-weight:750;display:grid;gap:2px;padding:11px 3px;justify-items:center}
 .times small {display:flex;align-items:center;font-size:12px;font-weight:500;color:#bdbfca;gap:4px}
 .times [aria-pressed=true]:enabled {color:#ff9673;background:#ff75451c;border-color:var(--accent)}
-.time-actions {display:grid;gap:4px;padding-bottom:10px}
+.time-actions {display:grid;gap:4px;padding-bottom:10px;scroll-margin-bottom:10px}
+.time-actions p {margin:5px auto 0;text-align:center;color:#bec2ce;font-size:13px;max-width:38ch;text-wrap:balance}
+.time-actions .primary {min-height:49px;padding-inline:10px}
+.time-actions .text-link {font-size:13px;gap:6px}
 .hint {font-size:13px;margin-top:16px}
 .spin {animation:spin 1.1s linear infinite}
 @keyframes spin {to {transform:rotate(360deg)}}

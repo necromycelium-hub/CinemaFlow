@@ -42,7 +42,7 @@ test("mobile flow, occupied seats, reload, seat conflicts and isolation", async 
   await page.getByRole("button",{name:"Guardar en Mi lista · Ejemplo"}).first().click();
   await page.getByRole("button",{name:"Ver horarios",exact:true}).click();
   await page.getByRole("button",{name:/1:30 PM/}).click();
-  await page.getByRole("link",{name:/Elegir asientos/}).click();
+  await page.getByRole("link",{name:/Ver mapa de CinemaFlow/}).click();
   const row = page.locator(".tiles");
   await expect(row.getByRole("button",{name:/Asiento F3/})).toBeDisabled();
   await row.getByText("F1").tap();
@@ -54,7 +54,7 @@ test("mobile flow, occupied seats, reload, seat conflicts and isolation", async 
   await expect(page.locator(".picks button")).toHaveCount(1);
   await expect(row.getByText("F2")).toBeDisabled();
   await page.goto(route.replace("301","302"));
-  await expect(page.locator("#cf-checkout")).toBeDisabled();
+  await expect(page.getByRole("link",{name:"Elegir asientos y comprar"})).toBeVisible();
   await expect(page.locator(".picks button")).toHaveCount(0);
   for (const width of [320,390,430,768,1024,1440]) {
     await page.setViewportSize({width,height:780});
@@ -62,7 +62,7 @@ test("mobile flow, occupied seats, reload, seat conflicts and isolation", async 
   }
 });
 
-test("handoff opens the exact same-tab URL once, without forwarding seat labels in the URL",async({page})=>{
+test("preview rechecks seats and shows a local reminder above the official map",async({page})=>{
   await fixtures(page);
   let count = 0;
   await page.route("**/api/seats/handoff",async route=>{
@@ -72,9 +72,83 @@ test("handoff opens the exact same-tab URL once, without forwarding seat labels 
   await page.goto(route);
   await page.locator(".tiles").getByText("F1").click();
   await page.locator("#cf-checkout").click();
-  await expect(page).toHaveURL(destination);
+  await expect(page).toHaveURL("/compra?desde=mapa&bookingUrl="+encodeURIComponent(destination));
+  await expect(page.locator(".guide strong")).toHaveText("F1");
+  await expect(page.locator("iframe")).toHaveAttribute("src",destination);
+  await expect(page.frameLocator("iframe").locator("body")).toHaveText("Official checkout fixture");
+  await page.getByRole("button",{name:"Ocultar asientos de referencia"}).click();
+  await expect(page.locator(".guide")).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator("iframe")).toHaveAttribute("src",destination);
+  await expect(page.locator(".guide")).toHaveCount(0);
   expect(page.context().pages().length).toBe(1);
   expect(count).toBe(1);
+});
+
+test("Chrome needs no add-on and the only seat click happens inside the official checkout",async({page})=>{
+  await fixtures(page);
+  const calls:string[] = [];
+  page.on("request",r=>{
+    if (r.url().includes("handoff") || r.url().startsWith("https://rd.caribbeancinemas.com")) calls.push(r.url());
+  });
+  await page.route(destination,r=>r.fulfill({contentType:"text/html",body:chart}));
+  await page.goto("/");
+  await page.getByRole("button",{name:"Ver horarios",exact:true}).tap();
+  await page.getByRole("button",{name:/1:30 PM/}).tap();
+  await page.getByRole("link",{name:"Elegir asientos y comprar"}).tap();
+  await expect(page).toHaveURL("/compra?bookingUrl="+encodeURIComponent(destination));
+  await expect(page.getByRole("heading",{name:"Caribbean Cinemas"})).toBeVisible();
+  await expect(page.locator(".guide,.tiles,.activate")).toHaveCount(0);
+  await expect(page.locator("iframe")).toHaveAttribute("src",destination);
+  await expect(page.locator("iframe")).toHaveAttribute("referrerpolicy","no-referrer");
+  const frame=page.frameLocator("iframe");
+  await expect(frame.locator(".selected")).toHaveCount(0);
+  await frame.getByText("F1").tap();
+  await expect(frame.getByRole("dialog")).toBeVisible();
+  await expect(frame.locator(".selected")).toHaveText("F1");
+  for(const [width,height] of [[320,560],[390,844],[844,390],[1440,900]]) {
+    await page.setViewportSize({width,height});
+    const box=await page.locator("iframe").boundingBox();
+    expect(box!.width).toBe(width);
+    expect(box!.height).toBeGreaterThan(height-85);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await expect(frame.locator(".selected")).toHaveText("F1");
+  }
+  await expect(page.locator(".open-site")).toHaveAttribute("href",destination);
+  expect(calls).toEqual([destination]);
+  await page.getByRole("link",{name:"Volver a los horarios"}).click();
+  await expect(page.getByRole("dialog",{name:"Horarios y cines"})).toBeVisible();
+});
+
+test("invalid links, expired shows and sold-out rooms never launch the checkout",async({page})=>{
+  await fixtures(page);
+  const requests:string[]=[];
+  page.on("request",r=>{if (r.url().startsWith("https:")) requests.push(r.url());});
+  for (const bad of ["https://example.org/sambil/checkout/seats/301/",destination+"?next=other",destination.replace("sambil","foreign")]){
+    await page.goto("/compra?bookingUrl="+encodeURIComponent(bad));
+    await expect(page.getByRole("alert")).toContainText("no es válido");
+    await expect(page.locator("iframe")).toHaveCount(0);
+  }
+  for (const code of [410,200]) {
+    await page.route("**/api/seats?*",r=>r.fulfill({status:code,json:{availableSeats:0}}));
+    await page.goto("/compra?bookingUrl="+encodeURIComponent(destination));
+    await expect(page.getByRole("heading",{name:code===410?"Esta función ya no está disponible":"La sala está llena"})).toBeVisible();
+    await expect(page.getByRole("link",{name:"Ver más horarios"})).toBeVisible();
+    await expect(page.locator("iframe")).toHaveCount(0);
+  }
+  expect(requests).toEqual([]);
+});
+
+test("the cinema is reachable on a failed chart check, with a direct link if the frame is blocked",async({page})=>{
+  await fixtures(page);
+  await page.route("**/api/seats?*",r=>r.fulfill({status:502,json:{error:"Sin mapa"}}));
+  await page.route(destination,r=>r.fulfill({status:200,headers:{"X-Frame-Options":"DENY"},body:"Not embeddable"}));
+  await page.goto("/compra?bookingUrl="+encodeURIComponent(destination));
+  await expect(page.locator("iframe")).toHaveAttribute("src",destination);
+  const link=page.getByRole("link",{name:/Abrir la función/});
+  await expect(link).toBeVisible();
+  await expect(link).toHaveAttribute("href",destination);
+  await expect(link).toHaveAttribute("rel","noopener noreferrer");
 });
 
 const chart = `<section data-test-id="seat-chart" class="selecting-mode">

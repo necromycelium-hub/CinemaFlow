@@ -56,6 +56,8 @@
 .updated {font-size:12px;text-align:center}
 .setup {padding-top:30px}
 .setup h2 {font-size:25px;margin:14px 40px 14px 0}
+.setup h3 {margin:22px 0 8px;font-size:18px}
+.setup .primary {width:100%;margin-top:16px}
 .setup ol {padding-left:20px;line-height:1.6}
 .setup li+li {margin-top:10px}
 .setup li a {color:#ff9d7a}

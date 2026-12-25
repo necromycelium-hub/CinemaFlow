@@ -26,7 +26,15 @@ Los documentos públicos se pueden reutilizar durante 15 minutos. La opción `re
 
 Los valores anteriores son de prueba. La respuesta 200 valida la disponibilidad y entrega la ruta oficial, la función, las etiquetas y el vencimiento. `selectionTransferred` permanece en `false` porque el servidor solo valida. Una solicitud inválida devuelve 400. Un cambio de sala o asiento devuelve 409 con el plano actualizado y la selección que sigue válida. Una función retirada o iniciada devuelve 410. Un plano ausente devuelve 404 y un fallo de la fuente devuelve 502.
 
-## Continuidad en el navegador
+## Compra integrada
+
+Desde el horario se abre `/compra?bookingUrl=...`. CinemaFlow comprueba el identificador de la función y la sucursal, construye una URL oficial y consulta la disponibilidad. Una función vencida o una sala llena ofrecen otros horarios. Si la consulta de disponibilidad falla o tarda demasiado, se puede consultar la función directamente en Caribbean.
+
+El navegador carga el sitio de Caribbean en un marco de otro origen. CinemaFlow no lee ni modifica los formularios, el carrito, las cookies o el contenido del marco. La dirección oficial se puede abrir por separado si el navegador bloquea la vista integrada. Al abrir esa pestaña no se garantiza que el carrito pase con ella.
+
+La ruta opcional desde la vista previa usa `desde=mapa`. La guía de asientos validados se lee una sola vez desde el almacenamiento temporal de la pestaña, para la misma sala y función, con un máximo de dos minutos para abrirla. La guía se muestra fuera del marco y no selecciona butacas en el cine.
+
+## Preselección con el complemento opcional
 
 Con el complemento, un clic explícito en CinemaFlow habilita el envío durante la validación. El complemento guarda temporalmente en la pestaña la ruta exacta de la sala, los números de asiento y el vencimiento. Los consume una sola vez en el sitio oficial. Detecta si el mapa amplió la vista en el primer toque, verifica el marcador visual y espera a que el cliente resuelva cada diálogo.
 

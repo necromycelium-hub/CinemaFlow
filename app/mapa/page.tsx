@@ -6,6 +6,7 @@ import { ArrowLeft, ArrowUpRight, Check, Copy, ExternalLink, Puzzle, RefreshCw, 
 import { parseShowing } from "@/lib/caribbean";
 import { MAX_SEATS, parseSelection, reconcile, type PickedSeat, type Seat, type Snapshot } from "@/lib/seats";
 import { Artwork, Brand, formatDay, Sheet, timeLabel } from "../ui";
+import { saveGuide } from "../compra/guide";
 import { Auditorium } from "./auditorium";
 import "./mapa.css";
 
@@ -49,6 +50,7 @@ export default function SeatMapPage() {
   const current = useRef<{ chartId: string; showingId: string; seats: PickedSeat[] } | null>(null);
   const [manual, setManual] = useState(false);
   const labels = selected.map(s => s.label).join(", ");
+  const purchaseUrl = "/compra?desde=mapa&bookingUrl=" + encodeURIComponent(official);
 
   const load = useCallback(async (signal?: AbortSignal) => {
     if (lock.current) return;
@@ -145,7 +147,8 @@ export default function SeatMapPage() {
         setError("El complemento no respondió. Puedes continuar manualmente o volver a intentar.");
         setManual(true); return;
       }
-      window.location.assign(official);
+      if (!auto) saveGuide(official, result.selectedSeats, result.expiresAt);
+      window.location.assign(auto ? official : purchaseUrl);
       leaving = true;
     } catch { setError("No pudimos conectar con Caribbean. Inténtalo de nuevo."); }
     finally { if (!leaving) { lock.current = false; setBusy(""); } }
@@ -186,7 +189,7 @@ export default function SeatMapPage() {
         <div className="order-controls">
           <div className="selection-info">
             {auto ? <strong className="auto"><Check size={16}/> Preselección activa</strong> :
-              <button className="activate" onClick={() => setHelp(true)}><Puzzle size={16}/>Activar preselección</button>}
+              <button className="activate" onClick={() => setHelp(true)}><Puzzle size={16}/>Preselección opcional</button>}
             <span aria-live="polite">{selected.length} / {MAX_SEATS}</span>
           </div>
           {selected.length > 0 && <div className="pick-strip"><div className="picks">{selected.map(seat =>
@@ -194,21 +197,28 @@ export default function SeatMapPage() {
           )}</div>
             {!auto && <button className="copy" onClick={copy} aria-label="Copiar asientos">{copied ? <Check size={17}/> : <Copy size={17}/>}</button>}
           </div>}
-          <small className="instruction">{auto ? "En Caribbean, elige la tarifa de cada asiento." : "En modo manual vuelves a marcar los asientos."}</small>
+          <small className="instruction">{auto ? "En Caribbean, elige la tarifa de cada asiento." : selected.length
+            ? "Verás estos números como guía. Márcalos en el mapa de Caribbean."
+            : "Puedes comparar filas aquí o elegir una sola vez al comprar."}</small>
           {(error || notice || !map.availableSeats) && <div role="alert" className="notice">{error || notice || "No quedan asientos libres."}</div>}
-          {manual && <a className="text-link" href={official}>Continuar sin preselección <ExternalLink size={16}/></a>}
-          <button id="cf-checkout" className="primary" disabled={!selected.length || !!busy} onClick={checkout}>
+          {manual && <a className="text-link" href={purchaseUrl}>Continuar sin preselección <ArrowUpRight size={16}/></a>}
+          {!auto && !selected.length && !busy && map.availableSeats > 0 ?
+            <a href={purchaseUrl} className="primary">Elegir asientos y comprar <ArrowUpRight size={19}/></a> :
+            <button id="cf-checkout" className="primary" disabled={!selected.length || !!busy} onClick={checkout}>
             {busy === "checkout" ? <><RefreshCw className="spin" size={18}/> Verificando asientos…</> :
-              <>{auto ? "Llevar asientos a Caribbean" : "Abrir mapa de Caribbean"} <ArrowUpRight size={19}/></>}
-          </button>
+              <>{auto ? "Llevar asientos a Caribbean" : "Comprar con guía de asientos"} <ArrowUpRight size={19}/></>}
+            </button>}
         </div>
         <small className="updated">Última consulta · {new Date(map.updatedAt).toLocaleTimeString("es-DO",{hour:"2-digit",minute:"2-digit",timeZone:"America/Santo_Domingo"})}</small>
       </aside>
     </div>}
     {help && <Sheet label="Preselección en Caribbean" close={() => setHelp(false)}>
       <div className="sheet-scroll setup">
-        <span className="eyebrow">Configuración opcional</span>
-        <h2>Marca tus asientos una sola vez</h2>
+        <span className="eyebrow">Comprar sin instalar nada</span>
+        <h2>Elige una sola vez en Caribbean</h2>
+        <p>Abre el mapa oficial aquí mismo y marca tus asientos al comprar. Puedes entrar como invitado.</p>
+        <a className="primary" href={purchaseUrl}>Elegir asientos y comprar <ArrowUpRight size={16}/></a>
+        <h3>Complemento opcional</h3>
         <p>El complemento lleva los números de asiento a la misma pestaña de Caribbean. Tú decides si entras como invitado, eliges las boletas y completas el pago.</p>
         <ol>
           <li>Instala Tampermonkey en <a href="https://addons.mozilla.org/es/firefox/addon/tampermonkey/" target="_blank" rel="noreferrer">Firefox para Android</a> o en <a href="https://www.tampermonkey.net/" target="_blank" rel="noreferrer">tu navegador de escritorio</a>. Usa ese navegador para abrir CinemaFlow.</li>

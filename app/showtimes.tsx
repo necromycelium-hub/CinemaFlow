@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Armchair, ArrowUpRight, ChevronDown, MapPin, RefreshCw } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Armchair, ChevronDown, MapPin, RefreshCw, Ticket } from "lucide-react";
 import { parseShowing, type CaribbeanMovie, type CaribbeanShowtime } from "@/lib/caribbean";
 import { Artwork, formatDay, Sheet, timeLabel } from "./ui";
 import type { Cinema } from "./page";
@@ -10,6 +10,10 @@ function Venue({ cinema, shows, initial }: { cinema: Cinema; shows: CaribbeanSho
   const [open, setOpen] = useState(initial);
   const [availability, setAvailability] = useState<Record<string, Availability | null>>({});
   const [picked, setPicked] = useState("");
+  const actions = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (picked && open) actions.current?.scrollIntoView({ block:"nearest" });
+  }, [picked, open]);
   const group = shows.filter(s => s.cinemaId === cinema.id);
   const urls = group.map(s => encodeURIComponent(s.bookingUrl)).join(",");
   useEffect(() => {
@@ -49,11 +53,14 @@ function Venue({ cinema, shows, initial }: { cinema: Cinema; shows: CaribbeanSho
           </button>;
         })}
       </div>
-      {active && target && availability[picked]?.availableSeats !== 0 && <div className="time-actions">
-        <a className="primary" href={`/mapa?bookingUrl=${encodeURIComponent(picked)}`}>
-          <Armchair size={18}/> Elegir asientos {availability[picked]?.chartName && " · " + availability[picked]?.chartName}
+      {active && target && availability[picked]?.availableSeats !== 0 && <div ref={actions} className="time-actions">
+        <a className="primary" href={`/compra?bookingUrl=${encodeURIComponent(target.seatMapUrl)}`}>
+          <Ticket size={19}/> Elegir asientos y comprar
         </a>
-        <a className="text-link" href={target.seatMapUrl} referrerPolicy="no-referrer">Elegir directamente en Caribbean <ArrowUpRight size={16}/></a>
+        <p>Elige una sola vez en el mapa de Caribbean, aquí en CinemaFlow.</p>
+        <a className="text-link" href={`/mapa?bookingUrl=${encodeURIComponent(picked)}`}>
+          <Armchair size={18}/> Ver mapa de CinemaFlow {availability[picked]?.chartName && " · " + availability[picked]?.chartName}
+        </a>
       </div>}
     </>}
   </div>;
