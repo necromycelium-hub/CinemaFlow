@@ -10,9 +10,7 @@ type Status = "checking" | "opening" | "open" | "expired" | "full";
 export function Checkout({url, cinema, fromMap}: {url:string; cinema:string; fromMap:boolean}) {
   const [status, setStatus] = useState<Status>("checking");
   const [labels, setLabels] = useState<string[]>([]);
-  const [slow, setSlow] = useState(false);
   const back = fromMap ? "/mapa?bookingUrl=" + encodeURIComponent(url) : "/?horarios";
-  const loading = status === "checking" || status === "opening";
   const blocked = status === "expired" || status === "full";
 
   useEffect(() => {
@@ -37,14 +35,8 @@ export function Checkout({url, cinema, fromMap}: {url:string; cinema:string; fro
     return () => { alive = false; clearTimeout(timer); controller.abort(); };
   }, [url,fromMap]);
 
-  useEffect(() => {
-    if (!loading) return;
-    const timer = setTimeout(() => setSlow(true), 10000);
-    return () => clearTimeout(timer);
-  }, [loading]);
-
   return <main className="purchase">
-    <header className="purchase-bar">
+    <header className="purchase-bar" data-opening={status === "opening"}>
       <a href={back} className="icon" aria-label={fromMap ? "Volver al mapa" : "Volver a los horarios"}><ArrowLeft size={20}/></a>
       <div className="purchase-source">
         <h1>Caribbean Cinemas</h1>
@@ -64,14 +56,12 @@ export function Checkout({url, cinema, fromMap}: {url:string; cinema:string; fro
       <h2>{status === "expired" ? "Esta función ya no está disponible" : "La sala está llena"}</h2>
       <p>{cinema} · Prueba con otro horario.</p>
       <Link className="primary" href="/?horarios">Ver más horarios</Link>
-    </section> : <>
-      {loading && <p className="purchase-loading" role="status">
-        <RefreshCw className="spin" size={15}/>
-        {slow ? "Si no carga, toca «Abrir web»." : "Abriendo la sala de " + cinema + "…"}
-      </p>}
-      {status !== "checking" && <iframe title={"Compra en Caribbean Cinemas · " + cinema}
+    </section> : status === "checking" ?
+      <p className="purchase-loading" role="status">
+        <RefreshCw className="spin" size={16}/> Abriendo la sala de {cinema}…
+      </p> :
+      <iframe title={"Compra en Caribbean Cinemas · " + cinema}
         src={url} referrerPolicy="no-referrer" onLoad={() => setStatus("open")}
         sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-top-navigation-by-user-activation allow-downloads"/>}
-    </>}
   </main>;
 }

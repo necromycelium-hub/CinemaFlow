@@ -120,6 +120,31 @@ test("Chrome needs no add-on and the only seat click happens inside the official
   await expect(page.getByRole("dialog",{name:"Horarios y cines"})).toBeVisible();
 });
 
+test("a slow cinema response never shifts the checkout as it loads",async({page})=>{
+  await fixtures(page);
+  await page.setViewportSize({width:360,height:780});
+  let resume!: () => void;
+  const delayed = new Promise<void>(done => { resume=done; });
+  await page.route(destination,async r=>{
+    await delayed;
+    await r.fulfill({contentType:"text/html",body:"Official checkout fixture"});
+  });
+  const frame = page.locator("iframe");
+  const bar = page.locator(".purchase-bar");
+  await page.goto("/compra?bookingUrl="+encodeURIComponent(destination),{waitUntil:"domcontentloaded"});
+  const position = await (async () => {
+    try {
+      await expect(bar).toHaveAttribute("data-opening","true");
+      await expect(page.locator(".purchase-loading")).toHaveCount(0);
+      const box = await frame.boundingBox();
+      expect(box!.y).toBeLessThanOrEqual(60);
+      return box;
+    } finally { resume(); }
+  })();
+  await expect(bar).toHaveAttribute("data-opening","false");
+  expect(await frame.boundingBox()).toEqual(position);
+});
+
 test("invalid links, expired shows and sold-out rooms never launch the checkout",async({page})=>{
   await fixtures(page);
   const requests:string[]=[];
